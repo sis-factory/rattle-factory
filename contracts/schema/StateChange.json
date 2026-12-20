@@ -155,6 +155,19 @@
           ],
           "default": null,
           "title": "Pull Request"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task"
         }
       },
       "required": [

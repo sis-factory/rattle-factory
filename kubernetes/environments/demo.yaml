@@ -10,9 +10,9 @@ atlassian:
   apiUrl: http://fake-jira:8080
   cloudId: fake-cloud
   clientId: fake-app
-# All of these are the usual values; kubernetes/chart/values.yaml explains them.
+# The shop's code is made up, so it may go to Claude. The others are the usual values; kubernetes/chart/values.yaml explains them.
 teams:
-  demo: {epics_into_features: false, stories_into_tasks: true, max_cost_high: 5, max_cost_cheap: 1}
+  demo: {epics_into_features: false, stories_into_tasks: true, code_to_claude: true, max_cost_high: 5, max_cost_cheap: 1}
 github:
   url: http://fake-github:8080
 projects:

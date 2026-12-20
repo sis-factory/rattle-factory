@@ -10,6 +10,9 @@ from temporalio import activity
 from contracts.models import (
     AccessFacts,
     AgentTurn,
+    CodeChange,
+    CodeRequest,
+    DraftTask,
     ItemRef,
     Model,
     PermissionDecision,
@@ -28,20 +31,24 @@ from contracts.models import (
 from contracts.ports import (
     AgentFailed,
     CodeHost,
+    Coder,
     Directory,
     EventStore,
     Memory,
     NotLinked,
     PersonalAccess,
     Planner,
+    Sandbox,
     SignalSender,
     Spending,
     TicketSource,
 )
-from contracts.states import Event, ItemKind
+from contracts.states import Event, ItemKind, TaskState
+from decisions.coding import apply, problems, without_mentions
+from decisions.order import branch_of, task_branch
 from decisions.permissions import decide
 from orchestrator.budget import TicketBudget
-from orchestrator.carry import Carry, Check
+from orchestrator.carry import Carry, Check, TaskRun
 from orchestrator.order import OrderKeeper
 
 
@@ -106,6 +113,36 @@ class Branch(Model):
     base: str
 
 
+class TaskWork(Model):
+    """One step for one task. ``order`` is whose command this is."""
+
+    order: Check | None
+    item: ItemRef  # the story
+    task: DraftTask
+    design: str
+    run: TaskRun
+
+
+class Written(Model):
+    base: str
+    change: CodeChange
+    cost: str = ""
+
+
+class Tested(Model):
+    ok: bool
+    why: str = ""
+
+
+class Opened(Model):
+    number: int
+    url: str
+
+
+TEST_COMMAND = ("pytest", "-q", "-p", "no:cacheprovider")
+TEST_SECONDS = 300
+
+
 async def _with_heartbeat[T](work: Awaitable[T]) -> T:
     """Lets Temporal notice a dead worker quickly, and stop an agent that isn't needed."""
 
@@ -136,10 +173,12 @@ class Activities:
     projects: Mapping[str, Project]
     spending: Spending
     code: CodeHost
+    coder: Coder
+    sandbox: Sandbox
 
     @property
     def _order(self) -> OrderKeeper:
-        return OrderKeeper(self.tickets, self.code, self.events, self.projects)
+        return OrderKeeper(self.tickets, self.code, self.events, self.projects, self.signals)
 
     def _rules(self, key: str) -> WorkRules:
         """Read each time, so a changed setting counts from the next step on."""
@@ -345,3 +384,73 @@ class Activities:
                 text = f"{did}: {', '.join(waits)} must be finished first."
                 await self.tickets.comment(key, text, f"{signal.delivery_id}:order")
         await self.signals.recheck(signal.item.repo)
+
+    async def _may_write(self, order: Check | None) -> None:
+        """Changing code needs the person's own write access, whichever command led here."""
+        await self._still_allowed(order)
+        assert order is not None  # noqa: S101 - checked in the line above
+        signal = order.signal.model_copy(update={"event": Event.CHANGE_CODE})
+        checked = await self.check(Check(signal=signal, state=TaskState.CODING))
+        if not checked.decision.allowed:
+            who = checked.user.display_name if checked.user else "The person who asked"
+            raise AgentFailed(
+                f"{who} can't have code changed: {checked.decision.detail} Someone who may change"
+                " the code can write @ai retry."
+            )
+
+    @activity.defn
+    async def write_code(self, work: TaskWork) -> Written:
+        await self._may_write(work.order)
+        key, repo = work.item.jira_key, work.item.repo
+        if self.coder.sends_code_away and not self._rules(key).code_to_claude:
+            raise AgentFailed(
+                "This project doesn't allow its source code to be sent to Claude, so there is"
+                " nothing I can write. An admin can change the setting code_to_claude."
+            )
+        base = await self.code.tip(repo, branch_of(ItemKind.STORY, key))
+        request = CodeRequest(
+            task=work.task,
+            design=work.design,
+            files=await _with_heartbeat(self.code.files(repo, base)),
+            previous=work.run.change,
+            feedback=work.run.feedback,
+        )
+        budget = self._budget(key)
+        change = await _with_heartbeat(self.coder.change(request, budget))
+        return Written(base=base, change=change, cost=await budget.describe())
+
+    @activity.defn
+    async def test_code(self, work: TaskWork) -> Tested:
+        """The checks come first, so a change that breaks a rule never runs at all."""
+        change = work.run.change
+        assert change is not None  # noqa: S101 - the workflow tests only what was written
+        files = await _with_heartbeat(self.code.files(work.item.repo, work.run.base))
+        if found := problems(files, change):
+            return Tested(ok=False, why="\n".join(found))
+        ran = await _with_heartbeat(
+            self.sandbox.run(apply(files, change), TEST_COMMAND, TEST_SECONDS)
+        )
+        return Tested(ok=ran.ok, why="" if ran.ok else f"The tests failed:\n{ran.output[-6000:]}")
+
+    @activity.defn
+    async def open_pull(self, work: TaskWork) -> Opened:
+        """Can be repeated at any point: what exists already is used and never overwritten."""
+        await self._may_write(work.order)
+        key, repo, run, change = work.item.jira_key, work.item.repo, work.run, work.run.change
+        assert change is not None  # noqa: S101 - the workflow publishes only what was tested
+        branch = task_branch(key, work.task.number, run.attempt)
+        title = without_mentions(f"{key} task {work.task.number}: {work.task.title}")
+        if not await self.code.has_branch(repo, branch):
+            commit = await self.code.commit(repo, run.base, change, title)
+            await self.code.new_branch(repo, branch, commit)
+        pull = await self.code.find_pull(repo, branch)
+        if pull is None:
+            text = (
+                f"{without_mentions(change.summary)}\n\n"
+                f"Written by {change.made_by} for {key}. The tests passed in a sandbox. A person"
+                " reviews and merges this."
+            )
+            base = branch_of(ItemKind.STORY, key)
+            pull = await self.code.open_pull(repo, branch, base, title[:250], text)
+        await self.signals.recheck(repo)
+        return Opened(number=pull.number, url=pull.url)

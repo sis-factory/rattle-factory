@@ -4,6 +4,8 @@ temporalImage: docker.io/temporalio/auto-setup:1.29.7
 temporalUiImage: docker.io/temporalio/ui:2.61.0
 secretName: factory-secrets      # created by ./cluster; never stored in this folder
 sandboxNamespace: factory-sandboxes
+sandboxImage: localhost/software-factory-sandbox:dev
+sandboxRuntime: ""               # a RuntimeClass, such as gvisor, for a stronger wall around sandboxes
 keepClosedHours: 720             # 30 days
 storage: 5Gi
 reload: false                    # restart programs when their code changes; only for local
@@ -29,6 +31,8 @@ jira:
 #       epics_into_features: false   # true: epic, then features, then stories. Jira needs a Feature
 #                                    # type between Epic and Story for this.
 #       stories_into_tasks: true     # false: the label "ai" starts work at once on the whole story
+#       code_to_claude: false        # true: source code may be sent to Claude, which the coding
+#                                    # step needs unless there is no Claude key (sample code)
 #       max_cost_high: 5             # most that one ticket may cost, in US dollars
 #       max_cost_cheap: 1            # the same for a ticket that only uses the cheap model
 #   projects:

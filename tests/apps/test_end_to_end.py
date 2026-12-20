@@ -23,13 +23,17 @@ from connectors.file_directory import FileDirectory, Person
 from connectors.github import GitHub
 from connectors.jira import JiraTickets, _text
 from connectors.jira_history import JiraHistory
+from connectors.sample_coder import SampleCoder
 from connectors.sample_planner import SamplePlanner
 from contracts.models import (
     AgentTurn,
+    CodeChange,
+    FileChange,
     ItemRef,
     JiraGrant,
     Level,
     Project,
+    Ran,
     Signal,
     UserRef,
     WorkRules,
@@ -51,9 +55,9 @@ from security.signatures import signed_by
 PROJECTS = {"PAY": Project(team="pay", repo="acme/shop")}
 
 
-def person(name, role, **more):
+def person(name, role, write=("acme/shop",), **more):
     user = UserRef(entra_id=uuid4(), display_name=name.title(), jira_account_id=name)
-    return Person(user=user, roles={"pay": [role]}, read=["acme/shop"], write=["acme/shop"], **more)
+    return Person(user=user, roles={"pay": [role]}, read=["acme/shop"], write=write, **more)
 
 
 APP = AtlassianApp(
@@ -90,14 +94,43 @@ class SlowPlanner(SamplePlanner):
         return await super().plan(request, budget)
 
 
+class Coder(SampleCoder):
+    def __init__(self):
+        self.requests, self.next = [], []
+
+    async def change(self, request, budget):
+        self.requests.append(request)
+        one = self.next.pop(0) if self.next else None
+        if isinstance(one, Exception):
+            raise one
+        return one or await super().change(request, budget)
+
+
+class Sandbox:
+    def __init__(self):
+        self.ran, self.next, self.go = [], [], asyncio.Event()
+        self.go.set()
+        self.stopped = 0
+
+    async def run(self, files, command, seconds):
+        self.ran.append(files)
+        try:
+            await self.go.wait()
+        except asyncio.CancelledError:
+            self.stopped += 1
+            raise
+        return self.next.pop(0) if self.next else Ran(ok=True, output="1 passed")
+
+
 class Factory:
     def __init__(self, env):
         self.env, self.inbox, self.events = env, MemoryInbox(), MemoryEventStore()
         self.planner, self.memory = SlowPlanner(), InProcessMemory()
+        self.coder, self.sandbox = Coder(), Sandbox()
         self.projects = dict(PROJECTS)
         self.people = [
             person("ann", "architect"),
-            person("olu", "product_owner"),
+            person("olu", "product_owner", write=()),
             person("dev", "developer"),
             person("gone", "architect", enabled=False),
         ]
@@ -139,6 +172,8 @@ class Factory:
                     planner=self.planner,
                     signals=signals,
                     code=code,
+                    coder=self.coder,
+                    sandbox=self.sandbox,
                     memory=self.memory,
                     projects=self.projects,
                     spending=MemorySpending(),
@@ -194,12 +229,24 @@ class Factory:
                 await asyncio.sleep(0.02)
         return next(r for r in reversed(self.replies(key)) if text in r)
 
-    def path(self, key):
+    def path(self, key, task=None):
         return [
             c.to_number
             for c in self.events.changes
-            if c.item.jira_key == key and c.decision.allowed
+            if c.item.jira_key == key and c.item.task == task and c.decision.allowed
         ]
+
+    async def design(self, key):
+        self.jira.add(key, "Story", "Search")
+        self.jira.label(key, "ann", [{"add": "ai"}])
+        await self.until(key, "tasks to approve (7)")
+
+    def pull(self, number):
+        return self.github.repo("acme/shop")["pulls"][number - 1]
+
+    async def merge(self, number):
+        await self.check(self.pull(number), "success")
+        self.github.merge("acme/shop", number)
 
 
 @pytest.fixture
@@ -614,7 +661,7 @@ async def test_commands_missed_in_an_outage_are_found_and_done_once(factory):
 
     # Reading the same time again repeats nothing, although webhooks had other names.
     jira.comment("PAY-4", "ann", "@ai approve 1")
-    await factory.until("PAY-4", "Approved tasks: 1.")
+    await factory.until("PAY-4", "ready for review")
     before = [len(i["comments"]) for i in jira.issues.values()]
     factory.inbox._rows = {k: v for k, v in factory.inbox._rows.items() if "catch-up" not in k}
     await factory.outage()
@@ -710,3 +757,118 @@ async def test_features_have_branches_inside_the_epic(factory):
     await factory.until("PAY-3", "Branch: story/PAY-3. It is merged into feature/PAY-2.")
     pull = factory.github.pull("acme/shop", "feature/PAY-2", "main")
     assert "into feature/PAY-1" in await factory.check(pull, "failure")
+
+
+async def test_approved_tasks_become_pull_requests_one_after_the_other(factory):
+    jira, github, repo = factory.jira, factory.github, "acme/shop"
+    await factory.design("PAY-2")
+    jira.comment("PAY-2", "ann", "@ai approve 1-2")
+    told = await factory.until("PAY-2", "Task 1 is ready for review")
+    assert "/pull/1" in told and "not written by AI" in told
+    pull = factory.pull(1)
+    assert (pull["head"]["ref"], pull["base"]["ref"]) == ("task/PAY-2-1", "story/PAY-2")
+    assert "tests/test_shop.py" in factory.sandbox.ran[0]  # the whole project, with the change
+    assert "sample_1_1.py" in factory.sandbox.ran[0]
+    assert "sample_1_1.py" in github.files(repo, pull["head"]["sha"])
+    assert factory.path("PAY-2", 1) == [10, 11, 12, 13, 14] and factory.path("PAY-2", 2) == [10]
+
+    # The story waits for its tasks, and the next task waits for a person to merge this one.
+    story = github.pull(repo, "story/PAY-2", "main")
+    assert await factory.check(story, "failure") == "Must be merged first: task 1, task 2"
+    jira.comment("PAY-2", "ann", "@ai status")
+    assert "Task 2: queued (10)" in await factory.until("PAY-2", "Task 1: awaiting review (14)")
+    await factory.merge(1)
+    await factory.until("PAY-2", "Task 1 is merged. Not approved yet: 3.")
+    await factory.until("PAY-2", "Task 2 is ready for review")
+    assert "sample_1_1.py" in factory.coder.requests[1].files  # it builds on what was merged
+    assert factory.path("PAY-2", 1)[-2:] == [19, 20]
+    await factory.merge(3)
+    await factory.until("PAY-2", "Task 2 is merged")
+    await factory.check(story, "success")
+    jira.comment("PAY-2", "ann", "@ai approve")
+    await factory.until("PAY-2", "Task 3 is ready for review")
+    await factory.check(story, "failure")
+    await factory.merge(4)
+    await factory.until("PAY-2", "That was the last one")
+
+
+async def test_the_coder_gets_one_more_try_and_then_a_person_is_asked(factory):
+    await factory.design("PAY-2")
+    key = "sk-ant-" + "a" * 20
+    secret = CodeChange(summary="x", files=(FileChange(path="a.py", content=f"k = '{key}'"),))
+    factory.coder.next = [secret]
+    factory.sandbox.next = [Ran(ok=False, output="1 failed: boom")]
+    factory.jira.comment("PAY-2", "ann", "@ai approve 1")
+    told = await factory.until("PAY-2", "needs help (29)")
+    assert "refused 2 times" in told and "1 failed: boom" in told
+    first, second = factory.coder.requests
+    assert "looks like a password" in second.feedback and second.previous == secret
+    assert len(factory.sandbox.ran) == 1  # what breaks a rule never runs
+    assert not factory.github.repo("acme/shop")["pulls"]
+    assert all(key not in reply for reply in factory.replies("PAY-2"))
+    assert factory.path("PAY-2", 1) == [10, 11, 12, 11, 12, 11, 29]
+
+    factory.jira.comment("PAY-2", "ann", "@ai retry")
+    await factory.until("PAY-2", "Task 1 is ready for review")
+    assert "1 failed: boom" in factory.coder.requests[2].feedback
+
+
+async def test_work_on_a_task_can_be_stopped_and_goes_on_where_it_was(factory):
+    jira = factory.jira
+    await factory.design("PAY-2")
+    factory.sandbox.go.clear()
+    jira.comment("PAY-2", "ann", "@ai approve 1")
+    async with asyncio.timeout(20):
+        while not factory.sandbox.ran:  # noqa: ASYNC110
+            await asyncio.sleep(0.02)
+    jira.comment("PAY-2", "dev", "@ai stop")
+    await factory.until("PAY-2", "paused (28)")
+    async with asyncio.timeout(20):
+        while not factory.sandbox.stopped:  # noqa: ASYNC110
+            await asyncio.sleep(0.02)
+    assert factory.path("PAY-2", 1) == [10, 11, 12, 28]
+    factory.sandbox.go.set()
+    # Olu may resume work, but can't change code, so nothing is published for Olu.
+    jira.comment("PAY-2", "olu", "@ai resume")
+    await factory.until("PAY-2", "Olu can't have code changed")
+    assert not factory.github.repo("acme/shop")["pulls"]
+    jira.comment("PAY-2", "ann", "@ai retry")
+    await factory.until("PAY-2", "Task 1 is ready for review")
+    assert len(factory.coder.requests) == 1  # the change was kept
+
+    # Merged while paused: noticed after it goes on.
+    jira.comment("PAY-2", "ann", "@ai stop")
+    await factory.until("PAY-2", "paused (28)", 2)
+    await factory.merge(1)
+    jira.comment("PAY-2", "ann", "@ai resume")
+    await factory.until("PAY-2", "Task 1 is merged")
+
+
+async def test_a_closed_pull_request_leads_to_a_new_one_on_request(factory):
+    await factory.design("PAY-2")
+    factory.jira.comment("PAY-2", "ann", "@ai approve 1")
+    await factory.until("PAY-2", "ready for review")
+    factory.github.close("acme/shop", 1)
+    await factory.until("PAY-2", "was closed without merging")
+    assert factory.path("PAY-2", 1)[-1] == 21
+    factory.jira.comment("PAY-2", "ann", "@ai retry")
+    await factory.until("PAY-2", "ready for review", 2)
+    assert factory.pull(2)["head"]["ref"] == "task/PAY-2-1-2"
+    assert "closed the earlier" in factory.coder.requests[1].feedback
+
+    # After cancelling, the story waits for nothing any more.
+    factory.jira.comment("PAY-2", "ann", "@ai cancel")
+    await factory.until("PAY-2", "cancelled (31)")
+    assert factory.path("PAY-2", 1)[-1] == 31
+    await factory.check(factory.github.pull("acme/shop", "story/PAY-2", "main"), "success")
+
+
+async def test_source_code_goes_to_claude_only_where_that_is_allowed(factory):
+    await factory.design("PAY-2")
+    factory.coder.sends_code_away = True
+    factory.jira.comment("PAY-2", "ann", "@ai approve 1")
+    await factory.until("PAY-2", "doesn't allow its source code to be sent to Claude")
+    assert not factory.coder.requests
+    factory.rules(code_to_claude=True)
+    factory.jira.comment("PAY-2", "ann", "@ai retry")
+    await factory.until("PAY-2", "ready for review")

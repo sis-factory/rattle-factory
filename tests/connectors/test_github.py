@@ -3,6 +3,8 @@ import pytest
 
 from apps.fake_github import FakeGitHub
 from connectors.github import GitHub
+from contracts.models import CodeChange, FileChange
+from contracts.ports import AgentFailed
 from decisions.order import CHECK
 
 REPO = "acme/shop"
@@ -62,3 +64,34 @@ async def test_merging_needs_the_check(github):
     fake.merge(REPO, 1)
     assert await code.was_merged(REPO, "story/PAY-2")
     assert not await code.was_merged(REPO, "story/PAY-3")
+
+
+async def test_a_change_becomes_a_commit_and_a_pull_request(github):
+    fake, code = github
+    start = await code.tip(REPO, "main")
+    files = await code.files(REPO, start)
+    assert files["shop/__init__.py"] and "tests/test_shop.py" in files
+    edits = (("shop/basket.py", None), ("shop/new.py", "é = 1\n"), ("README.md", "new\n"))
+    change = CodeChange(summary="s", files=[FileChange(path=p, content=c) for p, c in edits])
+    made = await code.commit(REPO, start, change, "message")
+    assert await code.tip(REPO, "main") == start  # nothing points to it yet
+    await code.new_branch(REPO, "task/PAY-2-1", made)
+    after = await code.files(REPO, made)
+    assert after["shop/new.py"] == "é = 1\n" and after["README.md"] == "new\n"
+    assert "shop/basket.py" not in after and len(after) == len(files)
+
+    assert await code.find_pull(REPO, "task/PAY-2-1") is None
+    pull = await code.open_pull(REPO, "task/PAY-2-1", "main", "title", "text")
+    assert await code.find_pull(REPO, "task/PAY-2-1") == pull and pull.sha == made
+    fake.repo(REPO)["branches"]["main"] = fake._add(REPO, files | {"other.py": "o"}, start)
+    fake.merge(REPO, pull.number)
+    merged = await code.files(REPO, await code.tip(REPO, "main"))
+    assert "other.py" in merged and "shop/new.py" in merged and "shop/basket.py" not in merged
+    assert (await code.closed_pulls(REPO))[0].merged
+
+
+async def test_a_large_repository_is_refused(github, monkeypatch):
+    _, code = github
+    monkeypatch.setattr("connectors.github.MOST_BYTES", 10)
+    with pytest.raises(AgentFailed, match="too large"):
+        await code.files(REPO, await code.tip(REPO, "main"))

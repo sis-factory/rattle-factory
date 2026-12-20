@@ -57,6 +57,7 @@ class ItemRef(Model):
     jira_key: JiraKey
     parent_key: JiraKey | None = None
     pull_request: int | None = Field(default=None, gt=0)
+    task: int | None = Field(default=None, gt=0)  # a task has no ticket, so its story's key is used
 
 
 class UserRef(Model):
@@ -168,6 +169,8 @@ class PullRequest(Model):
     head: str  # the branch it comes from
     base: str  # the branch it goes into
     sha: str
+    url: str = ""
+    merged: bool = False
 
 
 class Outage(Model):
@@ -205,6 +208,7 @@ class WorkRules(Model):
 
     epics_into_features: bool = False  # epic, features, stories; instead of epic, stories
     stories_into_tasks: bool = True  # False: work starts at once on the story as a whole
+    code_to_claude: bool = False  # whether source code may be sent to Claude
     max_cost_high: Decimal = Field(default=Decimal(5), gt=0)  # US dollars for one ticket
     max_cost_cheap: Decimal = Field(default=Decimal(1), gt=0)  # if only the cheap model is used
 
@@ -331,6 +335,36 @@ class Proposal(Model):
     def of(cls, summary: str, items: tuple[DraftTask, ...], made_by: str) -> Self:
         shown = "\x1f".join([summary, *(i.model_dump_json() for i in items)])
         return cls(summary=summary, items=items, version=fingerprint(shown), made_by=made_by)
+
+
+class FileChange(Model):
+    path: Name
+    content: str | None  # the whole new file, or None to delete it
+
+
+class CodeChange(Model):
+    """What the coding agent wants to change."""
+
+    summary: FreeText
+    files: tuple[FileChange, ...]
+    made_by: Name = "unknown"
+
+
+class CodeRequest(Model):
+    """Everything the coding agent is given, source code included."""
+
+    task: DraftTask
+    design: FreeText
+    files: dict[str, str]
+    previous: CodeChange | None = None
+    feedback: str = ""  # why the previous change was refused, or how the tests failed
+
+
+class Ran(Model):
+    """How a command in a sandbox ended. The output was written by untrusted code."""
+
+    ok: bool
+    output: str = ""
 
 
 class Exchange(Model):

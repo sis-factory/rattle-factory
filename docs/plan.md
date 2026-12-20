@@ -19,7 +19,7 @@
 - **"Proven"** means a full build with no proofs skipped and no added axioms, and a deliberate bug that the proof refuses. Proofs cover our own code, not what Jira, GitHub, Claude or Postgres do. No C code, because then no proof covers the finished program.
 
 Order of work:
-0. The smallest coding version, in Python, with its decisions in `decisions/` as pure functions. No large new Python features after that without asking.
+0. **Done:** the smallest coding version, in Python, with its decisions in `decisions/coding.py` as pure functions. It is tested with the real Claude on a made-up shop, and against a stand-in for GitHub. No large new Python features after that without asking.
 1. Run a Rattle program inside the factory's cluster. Rattle only makes x86-64 programs and this Mac's cluster is ARM, so this may not work.
 2. Connect permissions: an action needs a yes from both Python and Rattle. It is refused if they disagree or Rattle is down.
 3. Port the other rules: moves and the state diagram, cost limit, `order.py`, `reopening.py`, `commands.py` and the coding decisions. Each is proven and compared with Python, and then Rattle decides alone.
@@ -319,7 +319,7 @@ class StateChange(BaseModel, frozen=True):
 - Podman builds the repo's sandbox image and stores it in the registry, pinned by digest.
 
 ## Stack (each behind a small interface, so replaceable)
-- FastAPI, Pydantic, Temporal, one Postgres, OpenBao, Zot registry, the official Claude SDK for the two planning agents (one call each, no tools), and Pydantic AI with Claude for the coding runner (OpenCode would need network access inside the sandbox).
+- FastAPI, Pydantic, Temporal, one Postgres, OpenBao, Zot registry, the official Claude SDK for the two planning agents (one call each, no tools), and the same SDK for the coding agent, which gets files and returns changed files, without tools.
 - **Models:** two levels only, cheap = Claude Haiku and high = Claude Sonnet, chosen per agent. Opus or anything bigger is never used, also not as a fallback. This covers the coding runner too.
 - **Settings:** `.env` for local, OpenBao for test and staging. Jira is reached with the factory's own service account; its token joins these settings when the real Jira is connected.
 - **Work is done for a person (agreed):** the factory and its agents may do only what the person who ordered the work may do, although the service account carries it out. This is checked at the command, again when an agent starts, and for every other ticket touched. An agent isn't shown what that person can't see. The coding step must do the same with GitHub: read, push and PR rights are those of the person.

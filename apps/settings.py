@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import ssl
 from collections.abc import Mapping
 from dataclasses import asdict
 from functools import cached_property
@@ -12,7 +13,8 @@ import httpx
 from pydantic import TypeAdapter
 
 from connectors.atlassian import AtlassianApp
-from connectors.claude_planner import MODELS, Levels
+from connectors.claude import MODELS
+from connectors.claude_planner import Levels
 from contracts.models import Level, Project
 from security.openbao import OpenBao, read_settings
 
@@ -78,6 +80,7 @@ class Settings:
             requirements=level("REQUIREMENTS_MODEL", Levels.requirements),
             architect=level("ARCHITECT_MODEL", Levels.architect),
             reopening=level("REOPENING_MODEL", Levels.reopening),
+            coder=level("CODER_MODEL", Levels.coder),
         )
 
     def describe_agents(self) -> str:
@@ -122,6 +125,33 @@ class Settings:
                 "Accept": "application/vnd.github+json",
             },
             timeout=10,
+        )
+
+    @property
+    def sandbox_image(self) -> str:
+        return self._need("SANDBOX_IMAGE")
+
+    @property
+    def sandbox_namespace(self) -> str:
+        return self._need("SANDBOX_NAMESPACE")
+
+    @property
+    def sandbox_runtime(self) -> str:
+        return self._values.get("SANDBOX_RUNTIME", "")
+
+    def kubernetes_http(self) -> httpx.AsyncClient:
+        """Kubernetes lets the worker manage sandboxes, and nothing else."""
+        folder = Path(self._need("KUBERNETES_FOLDER"))
+
+        async def sign_in(request: httpx.Request) -> None:  # the token is renewed on disk
+            token = (folder / "token").read_text().strip()  # noqa: ASYNC240 - a file in memory
+            request.headers["authorization"] = f"Bearer {token}"
+
+        return httpx.AsyncClient(
+            base_url="https://kubernetes.default.svc",
+            verify=ssl.create_default_context(cafile=str(folder / "ca.crt")),
+            event_hooks={"request": [sign_in]},
+            timeout=20,
         )
 
     def jira_http(self) -> httpx.AsyncClient:

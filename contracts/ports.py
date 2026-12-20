@@ -1,6 +1,6 @@
 """What the factory needs from the outside, named by need and not by product."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Protocol
@@ -8,6 +8,8 @@ from uuid import UUID
 
 from contracts.models import (
     AgentTurn,
+    CodeChange,
+    CodeRequest,
     ItemRef,
     JiraGrant,
     Level,
@@ -17,6 +19,7 @@ from contracts.models import (
     PersonFacts,
     PlanRequest,
     PullRequest,
+    Ran,
     ReopenRequest,
     ReopenReview,
     Signal,
@@ -58,6 +61,15 @@ class CodeHost(Protocol):
     async def ensure_branch(self, repo: str, branch: str, base: str) -> None: ...
     async def was_merged(self, repo: str, branch: str) -> bool: ...
     async def open_pulls(self, repo: str) -> list[PullRequest]: ...
+    async def closed_pulls(self, repo: str) -> list[PullRequest]: ...  # the latest ones
+    async def find_pull(self, repo: str, branch: str) -> PullRequest | None: ...
+    async def open_pull(
+        self, repo: str, branch: str, base: str, title: str, text: str
+    ) -> PullRequest: ...
+    async def tip(self, repo: str, branch: str) -> str: ...
+    async def files(self, repo: str, commit: str) -> dict[str, str]: ...
+    async def commit(self, repo: str, parent: str, change: CodeChange, message: str) -> str: ...
+    async def new_branch(self, repo: str, branch: str, commit: str) -> None: ...
     async def set_check(self, repo: str, sha: str, ok: bool, why: str) -> None: ...
     async def protect(self, repo: str) -> None: ...
 
@@ -102,6 +114,7 @@ class EventStore(Protocol):
     async def append(self, change: StateChange) -> None: ...
     async def latest(self, key: str) -> Snapshot | None: ...
     async def history(self, key: str) -> list[StateChange]: ...
+    async def tasks(self, key: str) -> dict[int, Snapshot]: ...  # of a story, by number
 
 
 class Memory(Protocol):
@@ -155,6 +168,20 @@ class Budget(Protocol):
     async def hold(self, level: Level, usd: Decimal) -> UUID: ...
     async def settle(self, one: UUID, usd: Decimal) -> None: ...
     async def used_up(self, level: Level) -> AgentFailed: ...
+
+
+class Coder(Protocol):
+    """The agent that writes code. It works outside the sandbox and can't reach it."""
+
+    sends_code_away: bool
+
+    async def change(self, request: CodeRequest, budget: Budget) -> CodeChange: ...
+
+
+class Sandbox(Protocol):
+    """Runs untrusted code where it can reach nothing, and throws everything away after."""
+
+    async def run(self, files: Mapping[str, str], command: Sequence[str], seconds: int) -> Ran: ...
 
 
 class Planner(Protocol):

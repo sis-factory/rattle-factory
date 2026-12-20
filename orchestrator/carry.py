@@ -3,6 +3,7 @@
 from pydantic import AwareDatetime
 
 from contracts.models import (
+    CodeChange,
     Exchange,
     ExistingStory,
     ItemRef,
@@ -24,6 +25,19 @@ class Check(Model):
     creates: bool = False  # whether it creates tickets
 
 
+class TaskRun(Model):
+    """One approved task on its way to being merged."""
+
+    now: Snapshot
+    attempt: int = 0  # each has its own branch and pull request
+    failed: int = 0  # changes of this attempt that were refused or failed the tests
+    base: str = ""  # the commit the change was written for
+    change: CodeChange | None = None
+    feedback: str = ""
+    pull: int | None = None
+    url: str = ""
+
+
 class Carry(Model):
     now: Snapshot
     order: Check | None = None  # the command the current work is done for
@@ -40,6 +54,8 @@ class Carry(Model):
     background: str = ""
     review: ReopenReview | None = None
     approved: frozenset[int] = frozenset()
+    tasks: dict[int, TaskRun] = {}
+    attempts: dict[int, int] = {}
     stories: tuple[ExistingStory, ...] = ()
     sent_back: tuple[ItemRef, ...] = ()
     seen: tuple[str, ...] = ()

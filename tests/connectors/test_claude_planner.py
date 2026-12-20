@@ -7,15 +7,8 @@ import httpx2
 import pytest
 from anthropic import APIConnectionError, AsyncAnthropic, DefaultAsyncHttpxClient
 
-from connectors.claude_planner import (
-    FALLBACK,
-    MODELS,
-    MOST_OUTPUT,
-    ClaudePlanner,
-    Level,
-    Levels,
-    cost,
-)
+from connectors.claude import FALLBACK, MODELS, MOST_OUTPUT, Claude, cost
+from connectors.claude_planner import ClaudePlanner, Level, Levels
 from contracts.models import (
     Continue,
     Exchange,
@@ -69,7 +62,7 @@ def planner(answer):
 
     http = DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handle))
     client = AsyncAnthropic(api_key="test", http_client=http, max_retries=0)
-    return ClaudePlanner(client, Levels()), sent
+    return ClaudePlanner(Claude(client), Levels()), sent
 
 
 def plan(**more):
@@ -222,7 +215,7 @@ async def test_failures_are_counted_carefully():
     client = AsyncAnthropic(api_key="test", http_client=http, max_retries=0)
     budget = purse()
     with pytest.raises(APIConnectionError):
-        await ClaudePlanner(client, Levels()).plan(request, budget)
+        await ClaudePlanner(Claude(client), Levels()).plan(request, budget)
     assert await budget.left(Level.HIGH) < Decimal("4.4")  # unknown, so the most it can have cost
 
 

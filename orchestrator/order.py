@@ -3,13 +3,18 @@ Jira each time, so people can change it there with ordinary "is blocked by" link
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from uuid import uuid4
 
-from contracts.models import Linked, Project
-from contracts.ports import CodeHost, EventStore, TicketSource
-from contracts.states import EpicState, ItemKind, State, StoryState
-from decisions.order import base_of, branch_of, may_merge, ticket_of
+from contracts.models import ItemRef, Linked, Project, PullRequest, Signal, Source
+from contracts.ports import CodeHost, EventStore, SignalSender, TicketSource
+from contracts.states import EpicState, Event, ItemKind, State, StoryState, TaskState
+from decisions.order import base_of, branch_of, may_merge, task_of, ticket_of
 
 _CANCELLED: frozenset[State] = frozenset({EpicState.CANCELLED, StoryState.CANCELLED})
+
+
+_FINISHED = {TaskState.MERGED, TaskState.CANCELLED}
+_IN_REVIEW = {TaskState.CI_RUNNING, TaskState.AWAITING_REVIEW, TaskState.APPROVED}
 
 
 @dataclass
@@ -18,6 +23,7 @@ class OrderKeeper:
     code: CodeHost
     events: EventStore
     projects: Mapping[str, Project]
+    signals: SignalSender
 
     def _repo(self, key: str) -> str | None:
         project = self.projects.get(key.rsplit("-", 1)[0])
@@ -67,10 +73,41 @@ class OrderKeeper:
         """Sets the check that GitHub requires, on every open pull request."""
         main = await self.code.main_branch(repo)
         for pull in await self.code.open_pulls(repo):
+            task = task_of(pull.head)
+            if task and self._repo(task[0]) == repo:  # it was started only when its turn came
+                story = branch_of(ItemKind.STORY, task[0])
+                await self.code.set_check(repo, pull.sha, *may_merge(pull.base, story, []))
+                continue
             ticket = ticket_of(pull.head)
             if ticket is None or self._repo(ticket[1]) != repo:
                 await self.code.set_check(repo, pull.sha, True, "Not a branch of the factory")
                 continue
             base = base_of(await self._parents(ticket[1]), main)
             waits = [b.key for b in await self._before(ticket[1]) if not await self._is_merged(b)]
+            tasks = await self.events.tasks(ticket[1])
+            waits += [f"task {n}" for n, t in sorted(tasks.items()) if t.state not in _FINISHED]
             await self.code.set_check(repo, pull.sha, *may_merge(pull.base, base, waits))
+        for pull in await self.code.closed_pulls(repo):
+            await self._tell(repo, pull)
+
+    async def _tell(self, repo: str, pull: PullRequest) -> None:
+        """Tells a story that the pull request of its task was merged or closed. Read from GitHub
+        and not from the webhook, so a lost webhook only delays this."""
+        task = task_of(pull.head)
+        if task is None or self._repo(task[0]) != repo:
+            return
+        key, number = task
+        now = (await self.events.tasks(key)).get(number)
+        if now is None or now.state not in _IN_REVIEW:
+            return
+        team = self.projects[key.rsplit("-", 1)[0]].team
+        await self.signals.send(
+            Signal(
+                delivery_id=f"pull:{pull.number}:{'merged' if pull.merged else 'closed'}",
+                correlation_id=uuid4(),
+                item=ItemRef(kind=ItemKind.STORY, team=team, repo=repo, jira_key=key),
+                event=Event.MERGED if pull.merged else Event.PR_CLOSED,
+                source=Source.SYSTEM,
+                source_message_id=str(pull.number),
+            )
+        )

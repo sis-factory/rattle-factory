@@ -42,7 +42,9 @@ with workflow.unsafe.imports_passed_through():
         ItemKind,
         State,
         StoryState,
+        TaskState,
     )
+    from decisions.coding import may_try_again, next_task
     from decisions.commands import replies_for
     from decisions.moves import next_state, select_tasks
     from decisions.reopening import questions_for, reopen_at
@@ -53,13 +55,17 @@ with workflow.unsafe.imports_passed_through():
         Labels,
         Loaded,
         NewStory,
+        Opened,
         PlanWork,
         ReopenWork,
         Reply,
         Save,
         SetOrder,
+        TaskWork,
+        Tested,
+        Written,
     )
-    from orchestrator.carry import Carry, Check
+    from orchestrator.carry import Carry, Check, TaskRun
 
 WAIT_LIMIT = timedelta(days=30)
 QUESTION_ROUNDS = 3  # after this the agent must propose, and state what it assumed
@@ -72,6 +78,23 @@ _CANCELLED: frozenset[State] = frozenset({EpicState.CANCELLED, StoryState.CANCEL
 _REOPENING: frozenset[State] = frozenset({EpicState.REOPENING, StoryState.REOPENING})
 # Moves that can start work on a story as a whole.
 _STARTS_WORK = frozenset({Event.START, Event.CHANGES, Event.CONFIRM})
+# What happens to a story also happens to its tasks that aren't finished.
+_WITH_TASKS = {
+    **{
+        e: e
+        for e in (
+            Event.STOP, Event.RESUME, Event.RETRY, Event.LIMIT_REACHED, Event.TIMED_OUT,
+            Event.RESTART, Event.CANCEL,
+        )
+    },
+    Event.SEND_BACK: Event.CANCEL,
+    Event.REDESIGN: Event.CANCEL,
+}  # fmt: skip
+_TASK_WORK: dict[State, Any] = {
+    TaskState.CODING: Activities.write_code,
+    TaskState.CHECKING: Activities.test_code,
+    TaskState.CI_RUNNING: Activities.open_pull,
+}
 _FACTORY = "software-factory"
 
 _PROBLEMS = {
@@ -108,7 +131,9 @@ class TicketWorkflow:
         self._cost = ""
         self._stories: tuple[ExistingStory, ...] = ()
         self._sent_back: list[ItemRef] = []
-        self._agent: asyncio.Task[AgentTurn | ReopenReview] | None = None
+        self._tasks: dict[int, TaskRun] = {}  # the approved ones, by number
+        self._attempts: dict[int, int] = {}
+        self._agent: asyncio.Task[Any] | None = None
 
     @workflow.signal
     def receive(self, signal: Signal) -> None:
@@ -146,6 +171,8 @@ class TicketWorkflow:
             if self._now.state in _ANSWERED:
                 await self._move_by_factory(Event.CONTEXT_RESTORED)
                 continue
+            if self._now.state is StoryState.IN_DELIVERY and await self._next_task():
+                continue
             if workflow.info().is_continue_as_new_suggested() and self._agent is None:
                 workflow.continue_as_new(args=[item, self._carry()])
             await self._wait()
@@ -177,12 +204,15 @@ class TicketWorkflow:
                 return
             if isinstance(result, ReopenReview):
                 await self._reviewed(result)
-            else:
+            elif isinstance(result, AgentTurn):
                 await self._planned(result)
+            else:
+                await self._task_went_on(result)
 
     def _start_agent(self) -> None:
         work: Any
-        ask: PlanWork | ReopenWork
+        ask: PlanWork | ReopenWork | TaskWork
+        attempts = 3  # each one costs money, so there are few, with time between them
         if self._now.state in _AGENT_WORKS:
             work = Activities.plan
             request = PlanRequest(
@@ -198,6 +228,18 @@ class TicketWorkflow:
         elif self._now.state in _REOPENING and self._reopening and not self._questions:
             work = Activities.review_reopening
             ask = ReopenWork(order=self._order, request=self._reopen_request())
+        elif self._proposal and (number := self._busy_with()):
+            run = self._tasks[number]
+            work = _TASK_WORK[run.now.state]
+            if run.now.state is not TaskState.CODING:
+                attempts = 10
+            ask = TaskWork(
+                order=self._order,
+                item=self._item,
+                task=self._proposal.items[number - 1],
+                design=self._proposal.summary,
+                run=run,
+            )
         else:
             return
         self._agent = asyncio.create_task(
@@ -206,11 +248,11 @@ class TicketWorkflow:
                 ask,
                 start_to_close_timeout=timedelta(minutes=15),
                 heartbeat_timeout=timedelta(seconds=30),
-                # Each attempt costs money, so there are few, with time between them.
                 retry_policy=RetryPolicy(
                     initial_interval=timedelta(seconds=5),
                     backoff_coefficient=4,
-                    maximum_attempts=3,
+                    maximum_interval=timedelta(minutes=2),
+                    maximum_attempts=attempts,
                     non_retryable_error_types=["AgentFailed"],
                 ),
             )
@@ -223,8 +265,7 @@ class TicketWorkflow:
             await self._move_by_factory(Event.QUESTION_ASKED)
             return
         self._proposal, self._questions, self._rounds = turn.proposal, (), 0
-        # No task has started before the coding step exists, so a new design starts afresh.
-        self._approved = frozenset()
+        self._approved, self._tasks = frozenset(), {}  # a new design starts afresh
         epic = self._item.kind is ItemKind.EPIC
         await self._move_by_factory(Event.PLAN_READY if epic else Event.DESIGN_READY)
 
@@ -250,8 +291,139 @@ class TicketWorkflow:
 
     def _stop_agent(self) -> None:
         if self._agent:
+            self._agent.add_done_callback(lambda task: task.cancelled() or task.exception())
             self._agent.cancel()
             self._agent = None
+
+    # --- tasks ---------------------------------------------------------------------------
+
+    def _busy_with(self) -> int | None:
+        """The task that the factory is working on."""
+        if self._now.state is not StoryState.IN_DELIVERY:
+            return None
+        return next((n for n, t in self._tasks.items() if t.now.state in _TASK_WORK), None)
+
+    def _merged(self) -> frozenset[int]:
+        return frozenset(n for n, t in self._tasks.items() if t.now.state is TaskState.MERGED)
+
+    async def _next_task(self) -> bool:
+        """Starts a task if it is its turn. Until a person has merged one, no other starts."""
+        if not self._proposal or self._agent:
+            return False
+        waiting = {n for n, t in self._tasks.items() if t.now.state is TaskState.QUEUED}
+        busy = bool(self._tasks.keys() - waiting - self._merged())
+        needs = {t.number: frozenset(t.needs) for t in self._proposal.items}
+        number = next_task(needs, waiting, self._merged(), busy)
+        if number is None:
+            return False
+        self._attempts[number] = self._attempts.get(number, 0) + 1
+        run = TaskRun(now=self._tasks[number].now, attempt=self._attempts[number])
+        self._tasks[number] = run.model_copy(update={"feedback": self._tasks[number].feedback})
+        await self._move_task(number, Event.SANDBOX_FREE)
+        return True
+
+    async def _move_task(self, number: int, event: Event, cause: Signal | None = None) -> bool:
+        run = self._tasks[number]
+        after = next_state(run.now, event)
+        if after is None:
+            return False
+        self._tasks[number] = run.model_copy(update={"now": after})
+        ok = PermissionDecision(allowed=True, reason=Reason.ALLOWED)
+        item = self._item.model_copy(
+            update={"kind": ItemKind.TASK, "task": number, "pull_request": run.pull}
+        )
+        change = self._change(run.now.state, after, event, ok, cause, None, item, run.attempt)
+        await self._do(Activities.record, change)
+        return True
+
+    async def _task_went_on(self, result: Written | Tested | Opened) -> None:
+        number = self._busy_with()
+        if number is None:
+            return
+        run = self._tasks[number]
+
+        def keep(**more: Any) -> None:
+            self._tasks[number] = run.model_copy(update=more)
+
+        match result:
+            case Written():
+                self._cost = result.cost
+                keep(base=result.base, change=result.change)
+                await self._move_task(number, Event.CODE_READY)
+            case Tested(ok=True):
+                await self._move_task(number, Event.CHECK_PASSED)
+            case Tested():
+                keep(failed=run.failed + 1, feedback=result.why)
+                await self._move_task(number, Event.CHECK_FAILED)
+                if not may_try_again(run.failed + 1):
+                    self._trouble = (
+                        f"Task {number}: the change was refused {run.failed + 1} times. The last"
+                        f" reason:\n{result.why[-1500:]}"
+                    )
+                    await self._move_by_factory(Event.LIMIT_REACHED)
+            case Opened():
+                keep(pull=result.number, url=result.url)
+                await self._move_task(number, Event.CI_PASSED)
+                lines = [
+                    f"Task {number} is ready for review: {result.url}",
+                    run.change.summary if run.change else "",
+                    "The tests passed in the sandbox. I go on when a person has merged it.",
+                    self._cost,
+                ]
+                await self._say("\n".join(x for x in lines if x), str(workflow.uuid4()))
+
+    async def _pull_ended(self, signal: Signal) -> None:
+        """A person merged or closed the pull request of a task."""
+        number = next(
+            (n for n, t in self._tasks.items() if str(t.pull) == signal.source_message_id), None
+        )
+        if number is None:
+            return
+        if self._tasks[number].now.state not in {TaskState.AWAITING_REVIEW, TaskState.APPROVED}:
+            # Such as while paused. Forget the message, so that it counts when it is sent again.
+            self._seen = [one for one in self._seen if one != signal.delivery_id]
+            return
+        if signal.event is Event.MERGED:
+            await self._move_task(number, Event.PR_APPROVED, signal)  # GitHub requires a review
+            await self._move_task(number, Event.MERGED, signal)
+            await self._do(Activities.look_at_order, self._item.repo)
+            text = f"Task {number} is merged."
+            total = len(self._proposal.items) if self._proposal else 0
+            if len(self._merged()) == total:
+                text += " That was the last one. Checking the whole story isn't built yet."
+            elif left := set(range(1, total + 1)) - self._approved:
+                text += f" Not approved yet: {self._list(frozenset(left))}."
+            return await self._say(text, signal.delivery_id)
+        await self._move_task(number, Event.PR_CLOSED, signal)
+        self._tasks[number] = self._tasks[number].model_copy(
+            update={"feedback": "A person closed the earlier pull request without merging it."}
+        )
+        self._trouble = (
+            f"The pull request of task {number} was closed without merging. I can write a new one:"
+            " @ai retry"
+        )
+        await self._move_by_factory(Event.LIMIT_REACHED)
+
+    async def _tasks_follow(self, event: Event, cause: Signal | None) -> None:
+        if event not in _WITH_TASKS:
+            return
+        theirs = _WITH_TASKS[event]
+        for number, run in list(self._tasks.items()):
+            closed = run.now.state is TaskState.PR_CLOSED
+            if run.now.state in CLOSED or (closed and theirs is Event.LIMIT_REACHED):
+                continue
+            if theirs is Event.RETRY:
+                self._tasks[number] = run.model_copy(update={"failed": 0})
+            await self._move_task(number, theirs, cause)
+        if theirs is Event.CANCEL:
+            self._tasks = {n: t for n, t in self._tasks.items() if n in self._merged()}
+            self._approved = self._merged()
+
+    def _task_lines(self) -> list[str]:
+        return [
+            f"Task {n}: {label(t.now.state)} {t.url}".strip()
+            for n, t in sorted(self._tasks.items())
+        ]
 
     # --- moving --------------------------------------------------------------------------
 
@@ -293,14 +465,14 @@ class TicketWorkflow:
         elif after and after.state is StoryState.IN_DELIVERY and signal.event is Event.APPROVE:
             total = len(self._proposal.items) if self._proposal else 0
             asked = command.tasks if command else ()
-            # Merges arrive with the GitHub connection; until then every batch counts as unmerged.
-            chosen = select_tasks(total, self._approved, frozenset(), asked)
+            chosen = select_tasks(total, self._approved, self._merged(), asked)
             if chosen is None:
                 after = None
                 why = (
-                    f"Tasks {self._list(self._approved)} must be merged first."
-                    if self._approved
-                    else f"The design has tasks 1 to {total}."
+                    f"Tasks {self._list(self._approved - self._merged())} must be merged first."
+                    if self._approved - self._merged()
+                    else f"The design has tasks 1 to {total}. Merged: "
+                    f"{self._list(self._merged()) or 'none'}."
                 )
             elif self._proposal:
                 have = self._approved | set(chosen)
@@ -341,7 +513,11 @@ class TicketWorkflow:
             self._reopening, self._review, self._rounds = (), None, 0
         if after.state is StoryState.IN_DELIVERY and signal.event in _STARTS_WORK:
             self._proposal, self._approved = None, frozenset()
+        for number in chosen or ():
+            self._tasks[number] = TaskRun(now=Snapshot(state=TaskState.HELD))
         await self._move(after, signal.event, signal=signal, user=checked.user)
+        for number in chosen or ():
+            await self._move_task(number, Event.APPROVE, signal)
 
     def _order_from(self, signal: Signal) -> Check:
         """The command, with every other ticket it would change or create."""
@@ -391,6 +567,8 @@ class TicketWorkflow:
         after = next_state(self._now, signal.event) if signal.event else None
         if signal.event is None:
             return
+        if signal.event in {Event.MERGED, Event.PR_CLOSED}:
+            return await self._pull_ended(signal)
         if signal.command:
             self._feedback = signal.command.text
         if signal.event is Event.STORY_SENT_BACK and signal.source_message_id:
@@ -438,8 +616,11 @@ class TicketWorkflow:
         ok = PermissionDecision(allowed=True, reason=Reason.ALLOWED)
         change = self._change(before.state, after, event, ok, signal, user)
         await self._do(Activities.record, change)
-        if after.state in _CANCELLED or before.state in _CANCELLED:
+        await self._tasks_follow(event, signal)
+        cancelled = after.state in _CANCELLED or before.state in _CANCELLED
+        if cancelled or (self._tasks and event in _WITH_TASKS):
             # Cancelled work blocks nothing, so others may be free to merge now, or not any more.
+            # And something may have been merged while this was paused.
             await self._do(Activities.look_at_order, self._item.repo)
         await self._after(event, signal, user, str(change.event_id))
 
@@ -478,12 +659,12 @@ class TicketWorkflow:
                 if task.detail:
                     lines.append(task.detail)
         if state is StoryState.IN_DELIVERY:
-            what = (
-                f"Approved tasks: {self._list(self._approved)}."
-                if self._proposal
-                else "This is worked on as a whole, without splitting it into tasks."
-            )
-            lines.append(f"{what} The coding step isn't built yet, so it waits here.")
+            if self._proposal:
+                lines.append(f"Approved tasks: {self._list(self._approved)}.")
+                lines.append("I work on one at a time and open a pull request for each.")
+            else:
+                lines.append("This is worked on as a whole, without splitting it into tasks.")
+                lines.append("I can't write code for a whole story yet, so it waits here.")
             if event in _STARTS_WORK | {Event.APPROVE}:
                 branch: Branch = await self._do(Activities.open_branch, self._item)
                 lines.append(f"Branch: {branch.name}. It is merged into {branch.base}.")
@@ -612,7 +793,7 @@ class TicketWorkflow:
         if not text and signal.command and signal.command.verb is Verb.MESSAGE:
             text = "I can't answer free questions on tickets yet."
         choices = "  |  ".join(replies_for(self._now.state))
-        now = f"Now: {label(self._now.state)}. {self._cost}".strip()
+        now = "\n".join([f"Now: {label(self._now.state)}. {self._cost}", *self._task_lines()])
         return f"{text}\n{now}\nYou can write: {choices}".strip()
 
     def _change(
@@ -623,6 +804,8 @@ class TicketWorkflow:
         decision: PermissionDecision,
         signal: Signal | None,
         user: UserRef | None,
+        task: ItemRef | None = None,
+        attempt: int = 1,
     ) -> StateChange:
         info = workflow.info()
         event_id = workflow.uuid4()
@@ -631,7 +814,8 @@ class TicketWorkflow:
             event_id=event_id,
             correlation_id=signal.correlation_id if signal else event_id,
             occurred_at=workflow.now(),
-            item=self._item,
+            item=task or self._item,
+            attempt=max(attempt, 1),
             from_state=before,
             to_state=after.state,
             resume_stack=after.resume_stack,
@@ -685,6 +869,8 @@ class TicketWorkflow:
             background=self._background,
             review=self._review,
             approved=self._approved,
+            tasks=self._tasks,
+            attempts=self._attempts,
             stories=self._stories,
             sent_back=tuple(self._sent_back),
             seen=tuple(self._seen),
@@ -700,6 +886,7 @@ class TicketWorkflow:
         self._background, self._review = carry.background, carry.review
         self._approved, self._stories = carry.approved, carry.stories
         self._sent_back = list(carry.sent_back)
+        self._tasks, self._attempts = dict(carry.tasks), dict(carry.attempts)
         # Signals can arrive before this runs. Drop those the last run already handled.
         self._queue = [
             *carry.waiting,
@@ -711,3 +898,4 @@ class TicketWorkflow:
         """After 30 days the context is gone. The stories that exist in Jira are not."""
         self._proposal, self._feedback, self._rounds = None, "", 0
         self._questions, self._conversation, self._approved = (), (), frozenset()
+        self._tasks = {}

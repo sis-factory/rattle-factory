@@ -4,6 +4,7 @@ import asyncio
 import logging
 import signal
 from collections.abc import Mapping
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
@@ -15,14 +16,18 @@ from temporalio.worker import Worker
 
 from apps.settings import Settings, load_settings
 from connectors.atlassian import Atlassian, JiraAccess
+from connectors.claude import Claude
+from connectors.claude_coder import ClaudeCoder
 from connectors.claude_planner import ClaudePlanner
 from connectors.file_directory import FileDirectory
 from connectors.github import GitHub
 from connectors.jira import JiraTickets
 from connectors.jira_history import JiraHistory
+from connectors.kubernetes_sandbox import KubernetesSandbox
+from connectors.sample_coder import SampleCoder
 from connectors.sample_planner import SamplePlanner
 from contracts.models import Project
-from contracts.ports import CodeHost, Planner
+from contracts.ports import CodeHost, Coder, Planner
 from gateway.catch_up import keep_up
 from gateway.inbox import PostgresInbox
 from orchestrator.activities import Activities
@@ -39,6 +44,8 @@ def build_worker(client: Client, activities: Activities, task_queue: str = TASK_
     return Worker(
         client,
         task_queue=task_queue,
+        # A stop reaches running work with a heartbeat, so these may not be held back for long.
+        max_heartbeat_throttle_interval=timedelta(seconds=3),
         workflows=[TicketWorkflow, OrderWorkflow],
         activities=[
             activities.load,
@@ -57,14 +64,27 @@ def build_worker(client: Client, activities: Activities, task_queue: str = TASK_
             activities.open_branch,
             activities.recheck,
             activities.keep_order,
+            activities.write_code,
+            activities.test_code,
+            activities.open_pull,
         ],
     )
 
 
-def choose_planner(settings: Settings) -> Planner:
+def choose_agents(settings: Settings) -> tuple[Planner, Coder]:
     if settings.claude_key:
-        return ClaudePlanner(AsyncAnthropic(api_key=settings.claude_key), settings.levels)
-    return SamplePlanner()
+        claude, levels = Claude(AsyncAnthropic(api_key=settings.claude_key)), settings.levels
+        return ClaudePlanner(claude, levels), ClaudeCoder(claude, levels.coder)
+    return SamplePlanner(), SampleCoder()
+
+
+async def sweep(sandbox: KubernetesSandbox) -> None:
+    while True:
+        try:
+            await sandbox.sweep()
+        except httpx.HTTPError as error:
+            logging.error("could not look for old sandboxes: %s", error)
+        await asyncio.sleep(600)
 
 
 async def protect(code: CodeHost, projects: Mapping[str, Project]) -> None:
@@ -83,7 +103,7 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = await load_settings()
-    planner = choose_planner(settings)
+    planner, coder = choose_agents(settings)
     logging.info("agents: %s", settings.describe_agents())
     client = await Client.connect(
         settings.temporal_address,
@@ -98,6 +118,7 @@ async def main() -> None:
         settings.jira_http() as http,
         settings.github_http() as github_http,
         settings.openbao_http() as bao_http,
+        settings.kubernetes_http() as kubernetes_http,
         httpx.AsyncClient(timeout=10) as person_http,
     ):
         events = PostgresEventStore(pool)
@@ -107,6 +128,12 @@ async def main() -> None:
         signals, code = TemporalSignals(client), GitHub(github_http)
         spending = PostgresSpending(pool)
         await spending.prepare()
+        sandbox = KubernetesSandbox(
+            kubernetes_http,
+            settings.sandbox_namespace,
+            settings.sandbox_image,
+            settings.sandbox_runtime,
+        )
         activities = Activities(
             tickets=JiraTickets(http),
             access=JiraAccess(
@@ -118,6 +145,8 @@ async def main() -> None:
             planner=planner,
             signals=signals,
             code=code,
+            coder=coder,
+            sandbox=sandbox,
             memory=memory,
             link_url=settings.link_url,
             projects=settings.projects,
@@ -129,10 +158,12 @@ async def main() -> None:
             keep_up(inbox, JiraHistory(http), signals, settings.projects)
         )
         protecting = asyncio.create_task(protect(code, settings.projects))
+        sweeping = asyncio.create_task(sweep(sandbox))
         async with build_worker(client, activities):
             await stop.wait()
         catching_up.cancel()
         protecting.cancel()
+        sweeping.cancel()
 
 
 if __name__ == "__main__":

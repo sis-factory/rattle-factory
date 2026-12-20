@@ -5,16 +5,22 @@ import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from contracts.models import StateChange
-from contracts.states import StoryState
+from contracts.states import StoryState, TaskState
 from orchestrator.store import MemoryEventStore, PostgresEventStore
 
 
-def change(key, before, after, trigger, allowed=True, stack=()):
+def change(key, before, after, trigger, allowed=True, stack=(), task=None):
     return StateChange(
         event_id=uuid4(),
         correlation_id=uuid4(),
         occurred_at="2026-12-20T10:00:00Z",
-        item={"kind": "story", "team": "pay", "repo": "shop", "jira_key": key},
+        item={
+            "kind": "task" if task else "story",
+            "team": "pay",
+            "repo": "shop",
+            "jira_key": key,
+            "task": task,
+        },
         from_state=before,
         to_state=after,
         resume_stack=stack,
@@ -38,6 +44,20 @@ async def check_store(store):
     assert await store.history(key) == [first, paused, refused]
     latest = await store.latest(key)
     assert latest.state is StoryState.PAUSED and latest.resume_stack == (StoryState.DESIGNING,)
+
+    # Tasks are logged under their story's key, and never mistaken for the story.
+    assert await store.tasks(key) == {}
+    for one in (
+        change(key, "task.held", "task.queued", "approve", task=1),
+        change(key, "task.held", "task.queued", "approve", task=12),
+        change(key, "task.queued", "task.coding", "sandbox_free", task=1),
+    ):
+        await store.append(one)
+    assert {n: s.state for n, s in (await store.tasks(key)).items()} == {
+        1: TaskState.CODING,
+        12: TaskState.QUEUED,
+    }
+    assert await store.latest(key) == latest and len(await store.history(key)) == 3
 
 
 async def test_memory_store():

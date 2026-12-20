@@ -66,6 +66,10 @@ spec:
             {{- include "secretEnv" (list $ "JIRA_USER" "jira-user") | nindent 12 }}
             {{- include "secretEnv" (list $ "JIRA_TOKEN" "jira-token") | nindent 12 }}
             - {name: SETTINGS_IN_OPENBAO, value: {{ $.Values.openbao.settings | quote }}}
+            - {name: SANDBOX_IMAGE, value: {{ $.Values.sandboxImage | quote }}}
+            - {name: SANDBOX_NAMESPACE, value: {{ $.Values.sandboxNamespace }}}
+            - {name: SANDBOX_RUNTIME, value: {{ $.Values.sandboxRuntime | quote }}}
+            - {name: KUBERNETES_FOLDER, value: /kubernetes}
             - {name: GITHUB_URL, value: {{ $.Values.github.url | quote }}}
             - name: GITHUB_TOKEN
               valueFrom: {secretKeyRef: {name: github, key: token}}
@@ -108,6 +112,9 @@ spec:
             {{- if $bao }}
             - {name: identity, mountPath: /openbao, readOnly: true}
             {{- end }}
+            {{- if eq $app.name "worker" }}
+            - {name: kubernetes, mountPath: /kubernetes, readOnly: true}
+            {{- end }}
       volumes:
         - {name: people, configMap: {name: people}}
         - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
@@ -119,6 +126,13 @@ spec:
         {{- if $bao }}
         - name: identity
           projected: {sources: [{serviceAccountToken: {path: token, audience: openbao, expirationSeconds: 600}}]}
+        {{- end }}
+        {{- if eq $app.name "worker" }}
+        - name: kubernetes
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap: {name: kube-root-ca.crt}
         {{- end }}
 {{- if $app.port }}
 ---

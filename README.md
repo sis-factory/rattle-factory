@@ -18,6 +18,8 @@ The full plan is in [docs/plan.md](docs/plan.md).
   a person confirms. Within 30 days it goes on from the kept context; after that it starts clean.
 - A branch for every epic, feature and story, and an order that is enforced: Jira tickets closed too
   early are moved back, and GitHub merges only what is next.
+- One approved task at a time becomes a pull request: an agent writes the change, the project's tests
+  run in a sandbox that can reach nothing, and a person reviews and merges it.
 - After an outage, one read of Jira for commands that were missed. Each is handled once.
 - People link their Jira account once, and the factory asks Jira as them what they may do.
 - Rules for each team and project: epics into features or not, stories into tasks or not, and the most
@@ -28,7 +30,8 @@ The full plan is in [docs/plan.md](docs/plan.md).
 ## What is a stand-in
 
 - **The AI agents, until you add a key.** `connectors/sample_planner.py` returns the same sample text
-  each time. The real ones are in `connectors/claude_planner.py` (see below).
+  each time, and `connectors/sample_coder.py` adds the same small piece of code. The real ones are in
+  `connectors/claude_planner.py` and `connectors/claude_coder.py`.
 - **Jira.** `apps/fake_jira.py` imitates the parts of Jira Cloud we use. `connectors/jira.py` is
   written for the real API but has never spoken to it.
 - **GitHub.** `apps/fake_github.py` imitates it. `connectors/github.py` has never spoken to the real one.
@@ -36,7 +39,9 @@ The full plan is in [docs/plan.md](docs/plan.md).
 
 ## Not built yet
 
-Coding, opening pull requests, onboarding, Teams, the 3D view and the Promote screen.
+Onboarding, Teams, the 3D view and the Promote screen. Of the coding step: questions from the coding
+agent, `@ai` on lines of code, corrections after a review, several tasks at once, work on a whole story
+without tasks, the check of a finished story, checks by GitHub itself, and an image for each repository.
 
 ## Rattle
 
@@ -89,8 +94,9 @@ Test and staging keep them in OpenBao:
 ```
 
 There are two model levels: `cheap` is Claude Haiku and `high` is Claude Sonnet. Nothing bigger can be
-chosen. Without a Claude key the sample agents are used. With one, ticket text is sent to Claude and
-source code isn't; `./cluster check` then uses the real agents too, which costs a little each time.
+chosen. Without a Claude key the sample agents are used. With one, ticket text is sent to Claude, and
+source code only where a team allows it (see "How code is written"). `CODER_MODEL` sets the coding
+agent's model in the same way.
 
 Passwords that the clusters make up for themselves (Postgres, the fake Jira) and OpenBao's unseal key
 are Kubernetes secrets, not in OpenBao.
@@ -108,13 +114,34 @@ is one team with one repository, can differ through its own `rules`.
   the high model is involved, the second if only the cheap one is used. It is worked out from Claude's
   list prices, which are in `connectors/claude_planner.py`.
 
+## How code is written
+
+1. An architect approves tasks. One starts as soon as everything it needs is merged.
+2. The agent gets the task, the design and the files of the story's branch, and returns changed files. It
+   works outside the sandbox and has no tools.
+3. `decisions/coding.py` refuses a change that edits existing tests or how they run, contains something
+   like a key, or is too large. Such a change never runs.
+4. The project's tests run in a new sandbox, which is then deleted. Only the result and the last lines of
+   output come back.
+5. If that fails, the agent gets one more try. After that a person is asked.
+6. The change becomes the branch `task/<story>-<number>` and a pull request into the story's branch. This
+   needs the write access of the person who ordered the work.
+
+Source code is sent to Claude only where `code_to_claude: true` is set for the team or project. The
+usual value is false; only the made-up demo shop has it on. A repository may have at most 300 files and
+300 KB for now, and tests run with Python and pytest only (`sandbox/Containerfile`).
+
+With a Claude key in `.env`, `./cluster up local` and `./cluster check local` use the real agents, which
+costs money each time. One run cost $0.05.
+
 ## Branches and order
 
-`feature/<key>` for an epic or feature, `story/<key>` for a story, each merged into the branch above it.
+`feature/<key>` for an epic or feature, `story/<key>` for a story, and `task/<key>-<number>` for a task,
+each merged into the branch above it.
 Which ticket waits for which is read from the "is blocked by" links in Jira; change them there.
 
 The factory sets a ruleset called `software-factory` on each repository: the main branch and all
-`feature/` branches need a pull request with one approval and the check `factory/order`. This applies to
+`feature/` and `story/` branches need a pull request with one approval and the check `factory/order`. This applies to
 everyone's pull requests, also those that have nothing to do with the factory. They pass at once, but
 wait while the factory is down. Repository admins can merge regardless.
 
@@ -143,6 +170,7 @@ Every folder may use `contracts/` and `decisions/`. Only `apps/` connects the ot
 - `orchestrator/` the Temporal workflow and the log
 - `connectors/` Jira, GitHub, the Claude agents, and the stand-ins for Entra and the agents
 - `apps/` the programs that run
+- `sandbox/` the image in which AI-written code is tested
 - `rattle/` the permission rules in Rattle, proven but not connected
 - `kubernetes/` the Helm chart and settings for each environment
 - `tests/` one folder for each of the above

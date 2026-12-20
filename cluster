@@ -136,7 +136,7 @@ openbao_rules() {
 check_setting() {  # name, value
   case "$1" in
     ANTHROPIC_API_KEY) ;;
-    REQUIREMENTS_MODEL|ARCHITECT_MODEL|REOPENING_MODEL)
+    REQUIREMENTS_MODEL|ARCHITECT_MODEL|REOPENING_MODEL|CODER_MODEL)
       case "$2" in cheap|high) ;; *) echo "$1 must be cheap or high" >&2; exit 1 ;; esac ;;
     *) echo "unknown setting: $1 (see .env.example)" >&2; exit 1 ;;
   esac
@@ -193,6 +193,9 @@ up() {
   say "Image"; podman build -q -t "localhost/software-factory:$env" --build-arg EXTRA="$extra" -f Containerfile .
   local tag; tag="localhost/software-factory:$(podman image inspect "localhost/software-factory:$env" --format '{{.Id}}' | cut -c1-12)"
   podman tag "localhost/software-factory:$env" "$tag"
+  podman build -q -t "localhost/software-factory-sandbox:$env" sandbox
+  local box; box="localhost/software-factory-sandbox:$(podman image inspect "localhost/software-factory-sandbox:$env" --format '{{.Id}}' | cut -c1-12)"
+  podman tag "localhost/software-factory-sandbox:$env" "$box"
   say "Cluster"
   if exists; then podman start "$node" >/dev/null; else create_cluster; fi
   kind export kubeconfig --name "$name" >/dev/null 2>&1
@@ -208,13 +211,14 @@ up() {
     load "$image"
   done
   load "$tag"
+  load "$box"
   say "Factory"
   kubectl create namespace factory --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   make_secrets
   local version=""
   if [ "$env" = local ]; then version="$(settings_from_env_file)"; fi
   helm upgrade --install factory kubernetes/chart -n factory -f kubernetes/environments/demo.yaml \
-    -f "kubernetes/environments/$env.yaml" --set image="$tag" --set-string settingsVersion="$version" \
+    -f "kubernetes/environments/$env.yaml" --set image="$tag" --set sandboxImage="$box" --set-string settingsVersion="$version" \
     --set reload="$([ -n "$reload" ] && echo true || echo false)" >/dev/null
   openbao_rules
   local part
@@ -255,8 +259,9 @@ check() {
   if "${box[@]}" exec probe -- test -e /var/run/secrets/kubernetes.io 2>/dev/null; then echo "FAILED: a sandbox has a Kubernetes token"; exit 1; fi
   if "${box[@]}" exec probe -- touch /x 2>/dev/null; then echo "FAILED: a sandbox can change its system"; exit 1; fi
   echo "  no credentials, read-only system"
-  say "A ticket through the factory"
   in_factory rollout status deploy/worker --timeout=120s >/dev/null
+  in_factory exec deploy/worker -- env TARGETS="$ips" python -m apps.sandbox_check
+  say "A ticket through the factory"
   in_factory exec deploy/worker -- env SHOW="${SHOW:-}" python -m apps.smoke
 }
 

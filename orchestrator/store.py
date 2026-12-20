@@ -39,7 +39,11 @@ class MemoryEventStore:
         return _snapshot(own[-1]) if own else None
 
     async def history(self, key: str) -> list[StateChange]:
-        return [c for c in self.changes if c.item.jira_key == key]
+        return [c for c in self.changes if c.item.jira_key == key and not c.item.task]
+
+    async def tasks(self, key: str) -> dict[int, Snapshot]:
+        own = [c for c in self.changes if c.item.jira_key == key and c.decision.allowed]
+        return {c.item.task: _snapshot(c) for c in own if c.item.task}
 
 
 class PostgresEventStore:
@@ -70,7 +74,8 @@ class PostgresEventStore:
         async with self._pool.connection() as db:
             found = await db.execute(
                 "select change::text from orchestrator.state_changes"
-                " where jira_key = %s and allowed order by seq desc limit 1",
+                " where jira_key = %s and allowed and change->'item'->>'task' is null"
+                " order by seq desc limit 1",
                 (key,),
             )
             row = await found.fetchone()
@@ -80,7 +85,20 @@ class PostgresEventStore:
         async with self._pool.connection() as db:
             rows = await db.execute(
                 "select change::text from orchestrator.state_changes where jira_key = %s"
-                " order by seq",
+                " and change->'item'->>'task' is null order by seq",
                 (key,),
             )
             return [StateChange.model_validate_json(row[0]) for row in await rows.fetchall()]
+
+    async def tasks(self, key: str) -> dict[int, Snapshot]:
+        """The latest state of each task of a story."""
+        async with self._pool.connection() as db:
+            rows = await db.execute(
+                "select distinct on (change->'item'->'task') change::text"
+                " from orchestrator.state_changes"
+                " where jira_key = %s and allowed and change->'item'->>'task' is not null"
+                " order by change->'item'->'task', seq desc",
+                (key,),
+            )
+            found = [StateChange.model_validate_json(row[0]) for row in await rows.fetchall()]
+        return {c.item.task: _snapshot(c) for c in found if c.item.task}
