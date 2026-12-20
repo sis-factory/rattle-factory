@@ -1,0 +1,44 @@
+# Does what a new user does: clone, then ./cluster up local, on an empty Linux computer, without keys.
+name: Clean machine
+on:
+  push: {branches: [main, clean-machine]}
+  pull_request:
+permissions: {contents: read}
+concurrency: {group: "clean-${{ github.ref }}", cancel-in-progress: true}
+defaults: {run: {shell: "bash -euo pipefail {0}"}}
+
+jobs:
+  demo:
+    strategy:
+      fail-fast: false
+      matrix: {computer: [ubuntu-24.04, ubuntu-24.04-arm]}
+    runs-on: ${{ matrix.computer }}
+    timeout-minutes: 40
+    steps:
+      - name: Get the code
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: What is here
+        run: |
+          for tool in podman kind kubectl helm openssl curl bzip2; do
+            echo "$tool: $(command -v "$tool" || echo missing)"
+          done | tee "$RUNNER_TEMP/log"
+          podman --version || true; kind --version || true
+          echo "::notice::$(uname -m), missing: $(grep -c missing "$RUNNER_TEMP/log" || true), $(podman --version), $(kind --version)"
+      - name: The emulator that the README asks for on ARM
+        if: endsWith(matrix.computer, '-arm')
+        run: sudo apt-get update -q && sudo apt-get install -y -q qemu-user-static
+      - name: Start the factory and take a ticket through it
+        run: |
+          ./cluster up local 2>&1 | tee "$RUNNER_TEMP/log"
+          echo "::notice::$(uname -m): $(tail -n 1 "$RUNNER_TEMP/log"), $SECONDS seconds"
+      - name: Say what went wrong
+        if: failure()
+        run: |
+          { tail -n 45 "$RUNNER_TEMP/log"; export KUBECONFIG=.cluster/local.kubeconfig
+            kubectl get pods -A --no-headers 2>&1 | awk '{print $1,$2,$3,$4,$5}' | tail -20
+            kubectl get events -A --field-selector type=Warning --no-headers 2>&1 | tail -8; } | cut -c1-330 > "$RUNNER_TEMP/told" || true
+          text="$(cat "$RUNNER_TEMP/told")"
+          text="${text//'%'/'%25'}"; text="${text//$'\r'/}"; echo "::error::${text//$'\n'/'%0A'}"

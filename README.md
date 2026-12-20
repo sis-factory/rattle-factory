@@ -61,7 +61,9 @@ address. Its answers matched Python's in all 18,063,360 compared cases.
 - `rattle/built/` holds the finished program, because building it takes the Rattle compiler. It is made
   for x86-64; on ARM computers such as Apple Macs, the emulator of Podman's Linux machine runs it.
 - After a change to `decisions/permissions.py`, or to the roles, states or events it uses, change the
-  Rattle version too, prove it again, store the new program and rerun `rattle/compare_with_python.py`.
+  Rattle version too. `./cluster prove --store` proves it again and stores the new program. It needs 16 GB
+  of memory for Podman, and an x86-64 processor or an emulator.
+- `.github/workflows/checks.yml` runs the proof, the comparison with Python and all tests on every change.
 
 ## Run it
 
@@ -69,6 +71,7 @@ address. Its answers matched Python's in all 18,063,360 compared cases.
 ./cluster up local      # create or update everything, then test it
 ./cluster check local   # sandboxes, permission rules, and one ticket through the factory
 ./cluster open local    # Temporal's own screen
+./cluster jira local    # what the Jira login in .env may do; it only reads
 ./cluster down local    # stop; the data is kept
 ```
 
@@ -79,7 +82,8 @@ built image, as test and staging do.
 To try it as a person, run `./cluster open local` and link a made-up account at
 <http://localhost:8090/link>.
 
-Needs `podman`, `kind`, `kubectl`, `helm`, `openssl`, `curl` and `bzip2`.
+Needs `podman`, `kind`, `kubectl`, `helm`, `openssl`, `curl` and `bzip2`. On a Mac with Homebrew, missing ones
+are installed after asking.
 
 **Windows:** use WSL 2, with the project in a folder inside WSL such as `~/software-factory`, not under
 `/mnt/c`. Install the tools inside WSL. If systemd is off, the script says how to turn it on.

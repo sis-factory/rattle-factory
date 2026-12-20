@@ -4,13 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 action="${1:-}" env="${2:-}" option="${3:-}"
+[ "$action" != prove ] || env=local  # it has nothing to do with a cluster
 usage() { cat <<'EOT'
-usage: ./cluster up|check|jira|set|status|open|catch-up|down  local|test|staging
+usage: ./cluster up|check|jira|prove|set|status|open|catch-up|down  local|test|staging
   up local              settings come from .env; saving a Python file restarts what uses it
   up local --no-reload  run the built image as test and staging do
   catch-up test <HOURS> read Jira's last hours again for missed commands; an outage of the
                         factory itself is noticed without this
   jira local            show what the Jira login in .env may do; changes nothing in Jira
+  prove                 prove and build the Rattle rules in a container; GitHub does it on every change
   set test <NAME>       change a setting in the OpenBao of test; asks for the value
   down local --delete   also erase the data
 EOT
@@ -46,7 +48,15 @@ check_tools() {
   for tool in podman kind kubectl helm openssl curl bzip2; do
     command -v "$tool" >/dev/null || missing+=" $tool"
   done
-  [ -z "$missing" ] || { echo "Please install:$missing   (see README.md)"; exit 1; }
+  if [ -n "$missing" ]; then
+    local answer=""
+    if [ -n "$on_mac" ] && command -v brew >/dev/null && [ -t 0 ]; then
+      read -r -p "Missing:$missing. Install with Homebrew now? (y/n) " answer
+    fi
+    [ "$answer" = y ] || { echo "Please install:$missing   (see README.md)"; exit 1; }
+    # shellcheck disable=SC2086 - one word for each tool
+    brew install ${missing/kubectl/kubernetes-cli}
+  fi
   [ -z "$on_mac" ] || return 0
   [ -e /sys/fs/cgroup/cgroup.controllers ] ||
     { echo "This Linux uses the old cgroup v1. On WSL, run 'wsl --update' in Windows."; exit 1; }
@@ -240,6 +250,12 @@ up() {
   say "Image"; podman build -q -t "localhost/software-factory:$env" --build-arg EXTRA="$extra" -f Containerfile .
   local tag; tag="localhost/software-factory:$(podman image inspect "localhost/software-factory:$env" --format '{{.Id}}' | cut -c1-12)"
   podman tag "localhost/software-factory:$env" "$tag"
+  # It is made for x86-64. Elsewhere Linux needs an emulator, which Podman's machine on a Mac has.
+  if [ "$(echo 1111111111111toi | podman run -i --rm --network none "$tag" /app/rattle/permissions 2>/dev/null)" != "1111111111111toi=0" ]; then
+    echo "This computer can't run the Rattle permission rules, and without them nothing is allowed."
+    echo "They need an x86-64 processor, or an emulator. On ARM Linux, install qemu-user-static."
+    exit 1
+  fi
   podman build -q -t "localhost/software-factory-sandbox:$env" sandbox
   local box; box="localhost/software-factory-sandbox:$(podman image inspect "localhost/software-factory-sandbox:$env" --format '{{.Id}}' | cut -c1-12)"
   podman tag "localhost/software-factory-sandbox:$env" "$box"
@@ -275,6 +291,20 @@ up() {
   done
   [ -z "$reload" ] || echo "Hot reload is on."
   check
+}
+
+prove() {
+  check_tools; start_machine
+  local memory; memory=$(($(podman info --format '{{.Host.MemTotal}}') / 1024 / 1024))
+  if [ "$memory" -lt 14500 ]; then
+    echo "Proving needs 16 GB of memory for Podman, and it has $memory MB."
+    echo "You don't need it to run the factory: GitHub proves every change, and the result is in rattle/built."
+    exit 1
+  fi
+  podman build -q --platform linux/amd64 -t localhost/software-factory-prove rattle >/dev/null
+  # Everything that can be downloaded or built again stays in two volumes, outside this folder.
+  podman run --rm --platform linux/amd64 -v "$PWD/rattle:/rattle" -v factory-prove-tools:/rattle/.toolchain \
+    -v factory-prove-cache:/root/.cache localhost/software-factory-prove /rattle/prove.sh $option
 }
 
 check() {
@@ -318,6 +348,7 @@ check() {
 case "$action" in
   up) up ;;
   check) check ;;
+  prove) option="${2:-}"; prove ;;
   jira)
     [ "$env" = local ] || { echo "this reads .env, which only local uses"; exit 1; }
     grep -E '^[[:space:]]*JIRA_' .env | in_factory exec -i deploy/worker -- python -m apps.jira_check ;;

@@ -17,7 +17,7 @@ memory=$(($(awk '/^MemTotal/ {print $2}' /proc/meminfo) / 1024))
 
 source=.toolchain
 if [ "$(git -C "$source" rev-parse HEAD 2>/dev/null)" != "$commit" ] || [ ! -e "$source/.git" ]; then
-  rm -rf "$source"; git init -q "$source"
+  mkdir -p "$source"; find "$source" -mindepth 1 -delete; git init -q "$source"
   git -C "$source" fetch -q --depth 1 https://github.com/anthropics/rattle "$commit"
   git -C "$source" checkout -q FETCH_HEAD
 fi
