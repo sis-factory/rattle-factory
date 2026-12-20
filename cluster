@@ -5,11 +5,12 @@ cd "$(dirname "$0")"
 
 action="${1:-}" env="${2:-}" option="${3:-}"
 usage() { cat <<'EOT'
-usage: ./cluster up|check|set|status|open|catch-up|down  local|test|staging
+usage: ./cluster up|check|jira|set|status|open|catch-up|down  local|test|staging
   up local              settings come from .env; saving a Python file restarts what uses it
   up local --no-reload  run the built image as test and staging do
   catch-up test <HOURS> read Jira's last hours again for missed commands; an outage of the
                         factory itself is noticed without this
+  jira local            show what the Jira login in .env may do; changes nothing in Jira
   set test <NAME>       change a setting in the OpenBao of test; asks for the value
   down local --delete   also erase the data
 EOT
@@ -195,6 +196,7 @@ read_env_file() {  # .env as plain NAME=value lines; it is never run as a script
     [[ "$line" =~ ^[[:space:]]*([A-Z_]+)[[:space:]]*=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$ ]] ||
       { echo ".env has a line that isn't NAME=value" >&2; exit 1; }
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]:-}"
+    case "$key" in JIRA_*) continue ;; esac  # only for './cluster jira local' until Jira is connected
     if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then value="${BASH_REMATCH[1]}"; fi
     check_setting "$key" "$value"
     printf '%s=%s\n' "$key" "$value"
@@ -316,6 +318,9 @@ check() {
 case "$action" in
   up) up ;;
   check) check ;;
+  jira)
+    [ "$env" = local ] || { echo "this reads .env, which only local uses"; exit 1; }
+    grep -E '^[[:space:]]*JIRA_' .env | in_factory exec -i deploy/worker -- python -m apps.jira_check ;;
   set) set_in_openbao ;;
   catch-up) in_factory exec deploy/worker -- python -m apps.catch_up "${option:?give the number of hours}" ;;
   status) exists || { echo "no $env cluster"; exit 0; }; podman ps -a --filter "name=$node" --format '{{.Names}}: {{.Status}}'; kubectl get pods -n factory ;;

@@ -1,5 +1,6 @@
 `permissions` is the program built from `rattle/permissions`, for x86-64 Linux. It is kept here because
-building it takes the Rattle compiler, which isn't part of `./cluster` yet. `SHA256SUMS` says which
+building it takes the Rattle compiler and 16 GB of memory. `rattle/prove.sh` does that, and GitHub runs
+it on every change. `SHA256SUMS` says which
 sources it was built from, and a test fails if they have changed since.
 
 Built by a full Bazel build with all proofs, from github.com/anthropics/rattle at commit

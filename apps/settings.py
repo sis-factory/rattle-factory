@@ -4,7 +4,7 @@ import asyncio
 import json
 import os
 import ssl
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 from dataclasses import asdict
 from functools import cached_property
 from pathlib import Path
@@ -17,6 +17,15 @@ from connectors.claude import MODELS
 from connectors.claude_planner import Levels
 from contracts.models import Level, Project
 from security.openbao import OpenBao, read_settings
+
+
+class BearerToken(httpx.Auth):
+    def __init__(self, token: str) -> None:
+        self._token = token
+
+    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response]:
+        request.headers["authorization"] = f"Bearer {self._token}"
+        yield request
 
 
 class Settings:
@@ -158,10 +167,15 @@ class Settings:
             timeout=20,
         )
 
+    def _jira_login(self) -> httpx.Auth:
+        """The token of a service account is enough; a person's needs their address too."""
+        token, user = self._need("JIRA_TOKEN"), self._values.get("JIRA_USER", "")
+        return httpx.BasicAuth(user, token) if user else BearerToken(token)
+
     def jira_http(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             base_url=self._need("JIRA_URL"),
-            auth=(self._need("JIRA_USER"), self._need("JIRA_TOKEN")),
+            auth=self._jira_login(),
             timeout=10,
         )
 

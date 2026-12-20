@@ -1,3 +1,3 @@
-load("//bazel:rules.bzl", "rattle_binary")
+load("@rattle//bazel:rules.bzl", "rattle_binary")
 
-rattle_binary(name = "permissions", deps = ["//library/std"])
+rattle_binary(name = "permissions", deps = ["@rattle//library/std"])
