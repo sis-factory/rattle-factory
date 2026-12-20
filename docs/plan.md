@@ -44,7 +44,7 @@ Anyone can clone the repository, run `./cluster up local` and get a working demo
 Status on 20 December 2026:
 - Done: 1 and 4. GitHub proves the rules from scratch in about 12 minutes and gets exactly the stored program.
 - Mostly done: 5 (`./cluster prove` says when memory is too small; a full proof inside that container is untested), 6 (the emulator is checked for, not installed) and 7 (Homebrew on a Mac only).
-- 8: tested on this Mac. On clean Linux machines at GitHub everything starts except the gVisor sandboxes; the cause is being looked for. Windows with WSL is untested.
+- 8: works on this Mac and, on every change, on empty Ubuntu 24.04 machines at GitHub (x86-64 and ARM). Linux needs `sudo`, because only the administrator may set gVisor's limits. Windows with WSL and Macs with Intel chips are untested.
 - Open: 2 and 3. Until 2 is done, the finished program is kept in `rattle/built/`. Images aren't published without your OK.
 - The 3D view is back as a demo with made-up tickets in `3d-view/`. It isn't connected to the running factory yet.
 

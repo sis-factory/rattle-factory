@@ -54,7 +54,8 @@ check_tools() {
       read -r -p "Missing:$missing. Install with Homebrew now? (y/n) " answer
     fi
     [ "$answer" = y ] || { echo "Please install:$missing   (see README.md)"; exit 1; }
-    # shellcheck disable=SC2086 - one word for each tool
+    # One word for each tool.
+    # shellcheck disable=SC2086
     brew install ${missing/kubectl/kubernetes-cli}
   fi
   [ -z "$on_mac" ] || return 0

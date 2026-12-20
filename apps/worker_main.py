@@ -156,7 +156,6 @@ async def main() -> None:
     logging.info("agents: %s", settings.describe_agents())
     client = await Client.connect(
         settings.temporal_address,
-        namespace=settings.temporal_namespace,
         data_converter=pydantic_data_converter,
     )
     stop = asyncio.Event()

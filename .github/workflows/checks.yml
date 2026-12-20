@@ -2,7 +2,7 @@
 # nothing. It uses no actions made by others.
 name: Checks
 on:
-  push: {branches: [main, github-build]}
+  push: {branches: [main]}
   pull_request:
 permissions: {contents: read}
 concurrency: {group: "checks-${{ github.ref }}", cancel-in-progress: true}

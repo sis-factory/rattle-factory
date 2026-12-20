@@ -8,6 +8,7 @@ import httpx
 
 from apps.settings import load_settings
 from connectors.kubernetes_sandbox import KubernetesSandbox
+from contracts.models import Ran
 
 # Tries for a few seconds from its very first moment, in case the wall needs time to go up.
 _REACH = """
@@ -59,17 +60,26 @@ async def main() -> None:
         )
         before = await _there(http, settings.sandbox_namespace)
         targets = os.environ["TARGETS"].split()
-        files = {"tests/test_one.py": "def test_one():\n    assert 1 + 1 == 2\n"}
-        failing = {"test_one.py": "def test_one():\n    assert 1 + 1 == 3\n"}
-        works, fails, reach, forks, slow, kernel, cards = await asyncio.gather(
-            sandbox.run(files, ["pytest", "-q", "-p", "no:cacheprovider"], 60),
-            sandbox.run(failing, ["pytest", "-q", "-p", "no:cacheprovider"], 60),
-            sandbox.run({}, ["python", "-c", _REACH, *targets], 60),
-            sandbox.run({}, ["python", "-c", _FORKS], 60),
-            sandbox.run({}, ["sleep", "120"], 15),
-            sandbox.run({}, ["python", "-c", _KERNEL], 60),
-            sandbox.run({}, ["python", "-c", _CARDS], 60),
-        )
+        tests = ["pytest", "-q", "-p", "no:cacheprovider"]
+        async with asyncio.TaskGroup() as group:  # if one fails, the others are still cleaned up
+
+            def run(
+                files: dict[str, str], command: list[str], seconds: int = 60
+            ) -> asyncio.Task[Ran]:
+                return group.create_task(sandbox.run(files, command, seconds))
+
+            passing = {"tests/test_one.py": "def test_one():\n    assert 1 + 1 == 2\n"}
+            failing = {"test_one.py": "def test_one():\n    assert 1 + 1 == 3\n"}
+            runs = [
+                run(passing, tests),
+                run(failing, tests),
+                run({}, ["python", "-c", _REACH, *targets]),
+                run({}, ["python", "-c", _FORKS]),
+                run({}, ["sleep", "120"], 15),
+                run({}, ["python", "-c", _KERNEL]),
+                run({}, ["python", "-c", _CARDS]),
+            ]
+        works, fails, reach, forks, slow, kernel, cards = (one.result() for one in runs)
         for what, ok in (
             ("tests run", works.ok and "1 passed" in works.output),
             ("failing tests are noticed", not fails.ok and "1 failed" in fails.output),

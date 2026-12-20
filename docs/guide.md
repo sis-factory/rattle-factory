@@ -68,6 +68,9 @@ To try it as a person, run `./cluster open local` and link a made-up account at
 Needs `podman`, `kind`, `kubectl`, `helm`, `openssl`, `curl` and `bzip2`. On a Mac with Homebrew, missing ones
 are installed after asking.
 
+**Linux and WSL:** put `sudo` before every `./cluster` command, because only the administrator may set the
+sandboxes' limits. On ARM, also install `qemu-user-static`, which runs the Rattle program.
+
 **Windows:** use WSL 2, with the project in a folder inside WSL such as `~/software-factory`, not under
 `/mnt/c`. Install the tools inside WSL. If systemd is off, the script says how to turn it on.
 

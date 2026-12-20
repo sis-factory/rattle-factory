@@ -5,6 +5,7 @@
 ### Label a Jira ticket `ai`. Get a tested pull request. Stay the boss.
 
 [![Checks](../../actions/workflows/checks.yml/badge.svg?branch=main)](../../actions/workflows/checks.yml)
+[![Clean machine](../../actions/workflows/clean-machine.yml/badge.svg?branch=main)](../../actions/workflows/clean-machine.yml)
 [![Rattle: proven permission rules](https://img.shields.io/badge/Rattle-proven_permission_rules-f7768e)](rattle/permissions/src/main.rt)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-bb9af7)](LICENSE)
 ![Python 3.15](https://img.shields.io/badge/Python-3.15-3776AB?logo=python&logoColor=white)
@@ -51,12 +52,12 @@ Open <http://localhost:5173>. Drag to orbit, click a robot to read its log, and 
 
 ## 🚀 Run it
 
-The whole factory, on your own computer (**a Mac for now**, see below). **No API key, no Jira, no GitHub account:** stand-ins play those parts.
+The whole factory, on your own Mac or Linux computer. **No API key, no Jira, no GitHub account:** stand-ins play those parts.
 
 ```sh
 git clone https://github.com/sis-factory/rattle-factory.git
 cd rattle-factory
-./cluster up local
+./cluster up local        # on Linux: sudo ./cluster up local
 ```
 
 This builds a small Kubernetes cluster, tries to break out of its own sandboxes, checks the permission rules,
@@ -82,7 +83,7 @@ On Linux and WSL, put `sudo` before every `./cluster` command: only the administ
 | Computer | Tested? |
 |---|---|
 | Mac with Apple chip | ✅ Yes, with real Claude and with the stand-ins |
-| Linux (Ubuntu 24.04, x86-64 and ARM) | ❌ Not working yet: it installs, but the sandboxes don't start. Being fixed |
+| Linux (Ubuntu 24.04, Intel/AMD and ARM) | ✅ On every change, on empty machines at GitHub, with the stand-ins |
 | Windows with WSL 2 | ❔ Never tested |
 | Mac with Intel chip | ❔ Never tested |
 

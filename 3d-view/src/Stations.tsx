@@ -176,30 +176,28 @@ function Icon({ name, size = 1, position = [0, 0, 0], opacity = 1 }:
   )
 }
 
-/** Glowing rail along the route (layout.ROUTE), zigzagging through the stations, with energy pulses flowing toward the PR outbox. */
+const SEGMENTS = ROUTE.slice(1).map(([x, z], i) => {
+  const [px, pz] = ROUTE[i]
+  const len = Math.hypot(x - px, z - pz)
+  return { px, pz, dx: (x - px) / len, dz: (z - pz) / len, len, mid: [(x + px) / 2, (z + pz) / 2], angle: -Math.atan2(z - pz, x - px) }
+})
+const ROUTE_LENGTH = SEGMENTS.reduce((sum, s) => sum + s.len, 0)
+
+/** Glowing rail along the route (layout.ROUTE), zigzagging through the stations, with energy pulses flowing to the pull requests. */
 export function Pipeline() {
   const pulses = useRef<Group>(null)
-  const segments = useMemo(() => {
-    let at = 0
-    return ROUTE.slice(1).map(([x, z], i) => {
-      const [px, pz] = ROUTE[i]
-      const len = Math.hypot(x - px, z - pz)
-      const seg = { px, pz, dx: (x - px) / len, dz: (z - pz) / len, len, at, mid: [(x + px) / 2, (z + pz) / 2] as const, angle: -Math.atan2(z - pz, x - px) }
-      at += len
-      return seg
-    })
-  }, [])
-  const total = segments.reduce((n, s) => n + s.len, 0)
   useFrame(({ clock }) => {
     pulses.current?.children.forEach((m, i) => {
-      const d = (motionTime(clock) * 2.2 + (i * total) / PULSES) % total
-      const s = segments.find((g) => d < g.at + g.len) ?? segments[segments.length - 1]
-      m.position.set(s.px + s.dx * (d - s.at), 0.12, s.pz + s.dz * (d - s.at))
+      let d = (motionTime(clock) * 2.2 + (i * ROUTE_LENGTH) / PULSES) % ROUTE_LENGTH
+      let k = 0
+      while (k < SEGMENTS.length - 1 && d >= SEGMENTS[k].len) d -= SEGMENTS[k++].len
+      const s = SEGMENTS[k]
+      m.position.set(s.px + s.dx * d, 0.12, s.pz + s.dz * d)
     })
   })
   return (
     <group>
-      {segments.map((s, i) => (
+      {SEGMENTS.map((s, i) => (
         <group key={i} position={[s.mid[0], 0, s.mid[1]]} rotation={[0, s.angle, 0]}>
           <mesh position={[0, 0.03, 0]}><boxGeometry args={[s.len, 0.04, 0.5]} /><Metal color="#12162a" /></mesh>
           <mesh position={[0, 0.06, 0.27]}><boxGeometry args={[s.len, 0.02, 0.03]} /><Glow color="#3d59a1" intensity={1.6} /></mesh>

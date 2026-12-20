@@ -43,10 +43,6 @@ class Settings:
         return self._need("TEMPORAL_ADDRESS")
 
     @property
-    def temporal_namespace(self) -> str:
-        return self._values.get("TEMPORAL_NAMESPACE", "default")
-
-    @property
     def database_url(self) -> str:
         return self._need("DATABASE_URL")
 

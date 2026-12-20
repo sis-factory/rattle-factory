@@ -19,7 +19,6 @@ async def main() -> None:
     settings = Settings()
     temporal = await Client.connect(
         settings.temporal_address,
-        namespace=settings.temporal_namespace,
         data_converter=pydantic_data_converter,
         lazy=True,  # webhooks are accepted and saved even while Temporal is down
     )
