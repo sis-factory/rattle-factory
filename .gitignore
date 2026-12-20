@@ -1,13 +1,10 @@
-# Secrets: never commit
-.env
-*.pem
-
-# Build and tool output
-node_modules/
-dist/
 .venv/
 __pycache__/
-tests/e2e/out/
-compose.e2e.generated.yaml
-backups/
-*.tsbuildinfo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.import_linter_cache/
+.cluster/
+.DS_Store
+.env
+.claude/settings.local.json

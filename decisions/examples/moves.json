@@ -1,0 +1,23 @@
+[
+  {"name": "start an epic", "from": "epic.new", "event": "start", "to": "epic.drafting_plan"},
+  {"name": "approve the plan", "from": "epic.plan_to_approve", "event": "approve", "to": "epic.stories_created"},
+  {"name": "a plan cannot be approved twice", "from": "epic.stories_created", "event": "approve", "to": null},
+  {"name": "a waiting story does not expire", "from": "story.waiting", "event": "timed_out", "to": null},
+  {"name": "send an unclear story back", "from": "story.tasks_to_approve", "event": "send_back", "to": "story.sent_back"},
+  {"name": "the epic is planned again", "from": "epic.stories_created", "event": "story_sent_back", "to": "epic.drafting_plan"},
+  {"name": "the revised story waits for the label again", "from": "story.sent_back", "event": "plan_revised", "to": "story.waiting"},
+  {"name": "a question remembers the work", "from": "task.coding", "event": "question_asked", "to": "task.question_open", "to_stack": ["task.coding"]},
+  {"name": "an answer keeps the memory", "from": "task.question_open", "stack": ["task.coding"], "event": "answer", "to": "task.answered", "to_stack": ["task.coding"]},
+  {"name": "work continues after the answer", "from": "task.answered", "stack": ["task.coding"], "event": "context_restored", "to": "task.coding"},
+  {"name": "pausing an open question remembers both", "from": "task.question_open", "stack": ["task.coding"], "event": "stop", "to": "task.paused", "to_stack": ["task.coding", "task.question_open"]},
+  {"name": "resuming returns to the question", "from": "task.paused", "stack": ["task.coding", "task.question_open"], "event": "resume", "to": "task.question_open", "to_stack": ["task.coding"]},
+  {"name": "an answer on an approved PR returns to approved", "from": "task.answering", "stack": ["task.approved"], "event": "reply_posted", "to": "task.approved"},
+  {"name": "a cancelled task can be reopened", "from": "task.cancelled", "event": "reopen", "to": "task.reopening"},
+  {"name": "reopening needs to know where to continue", "from": "task.reopening", "event": "confirm", "to": null},
+  {"name": "reopening continues where it was decided", "from": "task.reopening", "event": "confirm", "target": "task.queued", "to": "task.queued"},
+  {"name": "reopening cannot skip to coding", "from": "task.reopening", "event": "confirm", "target": "task.coding", "to": null},
+  {"name": "new code after approval is checked again", "from": "task.approved", "event": "code_pushed", "to": "task.ci_running"},
+  {"name": "only an approved PR counts as merged", "from": "task.coding", "event": "merged", "to": null},
+  {"name": "merged work cannot be cancelled", "from": "task.merged", "event": "cancel", "to": null},
+  {"name": "answers alone don't restart reopened work", "from": "story.reopening", "event": "answer", "to": "story.reopening"}
+]

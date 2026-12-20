@@ -1,0 +1,40 @@
+image: localhost/software-factory:dev
+postgresImage: docker.io/library/postgres:18.7-bookworm
+temporalImage: docker.io/temporalio/auto-setup:1.29.7
+temporalUiImage: docker.io/temporalio/ui:2.61.0
+secretName: factory-secrets      # created by ./cluster; never stored in this folder
+sandboxNamespace: factory-sandboxes
+keepClosedHours: 720             # 30 days
+storage: 5Gi
+reload: false                    # restart programs when their code changes; only for local
+linkUrl: http://localhost:8090   # where a browser finds the page for linking a Jira account
+atlassian:                       # empty addresses mean the real Atlassian
+  signInUrl: ""
+  authUrl: ""
+  apiUrl: ""
+  cloudId: ""
+  clientId: ""
+openbao:
+  settings: true                 # false: the settings come from .env instead
+  image: docker.io/openbao/openbao:2.7.4
+settingsVersion: ""              # changes when .env does, so the worker restarts
+fakeJira: false                  # only for local and test
+jira:
+  url: ""
+  serviceAccountId: ""
+# How each team works. A project, which is one team with one repository, can differ: give it its own
+# "rules" with the same names. The usual values are shown.
+#   teams:
+#     web:
+#       epics_into_features: false   # true: epic, then features, then stories. Jira needs a Feature
+#                                    # type between Epic and Story for this.
+#       stories_into_tasks: true     # false: the label "ai" starts work at once on the whole story
+#       max_cost_high: 5             # most that one ticket may cost, in US dollars
+#       max_cost_cheap: 1            # the same for a ticket that only uses the cheap model
+#   projects:
+#     SHOP: {team: web, repo: my-company/shop, rules: {stories_into_tasks: false}}
+teams: {}
+github:
+  url: https://api.github.com
+projects: {}
+people: []

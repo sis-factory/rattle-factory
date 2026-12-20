@@ -1,134 +1,132 @@
-<div align="center">
+# Software factory
 
-<img src="docs/images/3d-view.png" alt="The SIS 3D factory floor: tickets flow from the Jira inbox through classifiers, context and locked-down sandboxes to draft pull requests" width="900">
+Jira tickets in, reviewed pull requests out, with people approving every step.
+The full plan is in [docs/plan.md](docs/plan.md).
 
-# 🏭 SIS: the 3D Self-Improving Software Factory
+## What works today
 
-### Enterprise-grade. Self-improving. Watch your software get built in 3D.
+- All 34 states of the approved diagram, and every allowed move, in `contracts/states.py`.
+- Permission, command, approval and next-state rules in `decisions/`.
+- Work done for a person: the service account carries it out, but only what that person may do
+  themselves. Checked at every command, when an agent starts, and for other tickets it touches.
+- Signed Jira webhooks, saved before they are acknowledged, then handed to Temporal.
+- Epics: start, plan, approve, stories created. Stories: `ai` label, design, approve all or some
+  tasks, send back to the epic, pause, resume, cancel, expire after 30 days.
+- Agents that ask questions first, and go on with the answer. After three rounds they must propose
+  and state what they assumed.
+- Reopening cancelled work: fixed questions, follow-ups while answers are vague, then a summary that
+  a person confirms. Within 30 days it goes on from the kept context; after that it starts clean.
+- A branch for every epic, feature and story, and an order that is enforced: Jira tickets closed too
+  early are moved back, and GitHub merges only what is next.
+- After an outage, one read of Jira for commands that were missed. Each is handled once.
+- People link their Jira account once, and the factory asks Jira as them what they may do.
+- Rules for each team and project: epics into features or not, stories into tasks or not, and the most
+  a ticket may cost.
+- An add-only log of every change and every refusal.
+- A local Kubernetes cluster, with a sandbox area that can reach nothing.
 
-**Label a Jira ticket. Watch a robot pick it up on a 3D factory floor. Review the pull request.**
+## What is a stand-in
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-brightgreen.svg)](LICENSE)
-![Status](https://img.shields.io/badge/status-active-blue)
-![Runs on](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
-![Containers](https://img.shields.io/badge/containers-Podman-892CA0)
-![Workflows](https://img.shields.io/badge/workflows-Temporal-black)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](#-contributing)
+- **The AI agents, until you add a key.** `connectors/sample_planner.py` returns the same sample text
+  each time. The real ones are in `connectors/claude_planner.py` (see below).
+- **Jira.** `apps/fake_jira.py` imitates the parts of Jira Cloud we use. `connectors/jira.py` is
+  written for the real API but has never spoken to it.
+- **GitHub.** `apps/fake_github.py` imitates it. `connectors/github.py` has never spoken to the real one.
+- **Entra.** People and roles come from a file.
 
-</div>
+## Not built yet
 
----
+Coding, opening pull requests, onboarding, Teams, the 3D view and the Promote screen. Rattle is parked: its compiler needs an x86-64 Linux machine, so Python decides
+alone.
 
-## 🚀 The promise
-
-> **SIS is an Enterprise-grade 3D Self-Improving Software Factory that recursively improves itself.**
->
-> 📅 **Exactly one year from now, on or before 1 November 2027, we will deliver a 100% locally runnable software factory:**
-> no cloud, no outside API keys, no data leaving your machine.
-
-Every ticket it works on, every review comment and every merged or rejected pull request becomes feedback. The factory turns that feedback
-into rules, tests whether each rule really helps, keeps what works and drops what doesn't. It gets better at your codebase with every task.
-
----
-
-## ✨ What it does
-
-| | |
-|---|---|
-| 🎫 **Ticket to pull request** | Label a Jira ticket `sis`. A coding agent picks it up, changes the code and opens a **draft pull request** for people to review. |
-| 🌐 **A live 3D factory floor** | Every task is a robot moving through the factory in real time (React Three Fiber). Click a robot to see its logs, answer its questions or stop it. |
-| 🧠 **Self-improving** | Review feedback, CI failures and human fix-ups become candidate lessons. Each one is replayed on past tickets before it is adopted, then measured against a holdout group. Lessons that hurt are retired automatically. |
-| 🔒 **Locked-down sandboxes** | Agents run in isolated containers (gVisor-ready) with no model keys and no direct network access. Everything goes through audited gateways. |
-| 🛡️ **Prompt-injection defence** | Ticket text, comments and tool output are screened before they reach an agent. Everything published to GitHub is screened again on the way out. |
-| 🏢 **Built for teams** | Multiple teams, per-team Jira and GitHub connections, encrypted secrets, sign-in, protected branches and production safety checks that refuse unsafe settings. |
-| ⏱️ **Durable by design** | Built on Temporal: tasks survive restarts, crashes and redeploys, and every step is recorded. |
-| 📊 **Dashboard** | A Next.js portal with every task, its full trail, workflows, teams, connections and lessons. |
-
----
-
-## 🏗️ How it works
-
-```mermaid
-flowchart LR
-    J[🎫 Jira ticket<br/>labelled sis] --> C[jira-connector]
-    C --> O[⏱️ orchestrator<br/>Temporal]
-    O --> G[🛡️ injection-guard]
-    G --> S[📦 sandboxed<br/>coding agent]
-    S --> B[🔐 git-broker]
-    B --> PR[📝 Draft PR<br/>on GitHub]
-    PR -- review, CI, merge --> L[🧠 lessons engine]
-    L -- better rules --> O
-    O --> V[🌐 3D view<br/>+ dashboard]
-```
-
-The loop on the right is what makes it self-improving: **signal → proposal → judged on past tickets → adopted → measured in use**.
-More in [docs/self-improvement.md](docs/self-improvement.md).
-
----
-
-## ⚡ Quick start
-
-All you need on your machine is **Podman**, podman-compose, make, git and openssl. Everything else runs in containers.
+## Run it
 
 ```sh
-git clone https://github.com/kuttybuski/sis-factory.git && cd sis-factory
-cp .env.example .env
-make init     # adds generated secrets and your Podman socket to .env
-make up       # builds and starts the whole factory
+./cluster up local      # create or update everything, then test it
+./cluster check local   # sandbox isolation, and one ticket through the factory
+./cluster open local    # Temporal's own screen
+./cluster down local    # stop; the data is kept
 ```
 
-| Open | Address |
-|---|---|
-| 📊 Dashboard | http://localhost:3000 |
-| 🌐 3D view | http://localhost:5173 |
-| 📘 API docs | http://localhost:8000/docs |
+Locally, saving a Python file restarts the programs that use it within a few seconds. Run `up` again
+after changing packages, `.env` or anything in `kubernetes/`. `./cluster up local --no-reload` runs the
+built image, as test and staging do.
 
-**Safe out of the box:** it starts with a demo agent that calls no model, in **dry run**, so nothing touches Jira, GitHub or a paid model
-until you switch it on. Press **Demo** in the 3D view to see the factory in action right away.
+To try it as a person, run `./cluster open local` and link a made-up account at
+<http://localhost:8090/link>.
 
-Full setup for macOS, Linux and Windows (WSL 2): [docs/running.md](docs/running.md)
+Needs `podman`, `kind`, `kubectl`, `helm` and `openssl`.
 
----
+**Windows:** use WSL 2, with the project in a folder inside WSL such as `~/software-factory`, not under
+`/mnt/c`. Install the tools inside WSL. If systemd is off, the script says how to turn it on.
 
-## 📚 Documentation
+`test` and `staging` work the same way. For now each is a separate cluster on this computer, with the
+fake Jira.
 
-| Topic | Read |
-|---|---|
-| Installing and running | [docs/running.md](docs/running.md) |
-| Teams, Jira and GitHub | [docs/teams.md](docs/teams.md), [docs/connections.md](docs/connections.md), [docs/configuration.md](docs/configuration.md) |
-| How it learns | [docs/self-improvement.md](docs/self-improvement.md), [docs/context-and-learning.md](docs/context-and-learning.md), [docs/team-knowledge.md](docs/team-knowledge.md) |
-| Reviews and handling rules | [docs/review-loop.md](docs/review-loop.md), [docs/handling.md](docs/handling.md) |
-| Security and production | [docs/security.md](docs/security.md), [docs/threat-model.md](docs/threat-model.md) |
-| Trying it on real work | [docs/pilot.md](docs/pilot.md) |
-| What's next | [docs/roadmap.md](docs/roadmap.md) |
-| Working on the code with an AI agent | [AGENTS.md](AGENTS.md) |
+## Settings
 
----
-
-## 🧰 Built with
-
-Python · FastAPI · Temporal · PostgreSQL · Next.js · React · React Three Fiber · Vite · Podman · gVisor · Helm
-
----
-
-## 🤝 Contributing
-
-Contributions are very welcome: bug reports, ideas, docs and code. Open an issue or a pull request.
+Locally they are in the file `.env` (see `.env.example`); run `./cluster up local` after a change.
+Test and staging keep them in OpenBao:
 
 ```sh
-make test         # Python and 3D view unit tests
-make e2e          # the whole stack end to end against mock Jira and GitHub
+./cluster set test ANTHROPIC_API_KEY      # asks for the value and doesn't show it
+./cluster set staging ARCHITECT_MODEL     # cheap or high
 ```
 
----
+There are two model levels: `cheap` is Claude Haiku and `high` is Claude Sonnet. Nothing bigger can be
+chosen. Without a Claude key the sample agents are used. With one, ticket text is sent to Claude and
+source code isn't; `./cluster check` then uses the real agents too, which costs a little each time.
 
-## 📜 License
+Passwords that the clusters make up for themselves (Postgres, the fake Jira) and OpenBao's unseal key
+are Kubernetes secrets, not in OpenBao.
 
-[**MIT**](LICENSE): use it, change it, sell it, ship it. The one condition is that copies keep the copyright and license
-notice.
+## How each team works
 
-<div align="center">
+Set this under `teams` in `kubernetes/environments/demo.yaml`, then run `./cluster up`. A project, which
+is one team with one repository, can differ through its own `rules`.
 
-**⭐ Star the repo to follow the road to a fully local, self-improving software factory by 1 November 2027.**
+- `epics_into_features` (false): split an epic into features first, then each feature into stories.
+  Jira needs a Feature type between Epic and Story for this.
+- `stories_into_tasks` (true): if false, the label `ai` starts work on the whole story at once, with no
+  design to approve. Only an architect can start it.
+- `max_cost_high` (5) and `max_cost_cheap` (1): US dollars for one ticket in total. The first holds once
+  the high model is involved, the second if only the cheap one is used. It is worked out from Claude's
+  list prices, which are in `connectors/claude_planner.py`.
 
-</div>
+## Branches and order
+
+`feature/<key>` for an epic or feature, `story/<key>` for a story, each merged into the branch above it.
+Which ticket waits for which is read from the "is blocked by" links in Jira; change them there.
+
+The factory sets a ruleset called `software-factory` on each repository: the main branch and all
+`feature/` branches need a pull request with one approval and the check `factory/order`. This applies to
+everyone's pull requests, also those that have nothing to do with the factory. They pass at once, but
+wait while the factory is down. Repository admins can merge regardless.
+
+## After an outage
+
+The factory notices when it was down for more than a minute and reads Jira once. If Jira couldn't reach
+it although it was running, have it read the last hours: `./cluster catch-up test 3`.
+
+## Test it
+
+```sh
+uv run pytest
+uv run ruff check . && uv run mypy && uv run lint-imports
+```
+
+Tests of the Postgres parts run when `FACTORY_TEST_DATABASE_URL` is set, and are skipped otherwise.
+
+## Folders
+
+Every folder may use `contracts/` and `decisions/`. Only `apps/` connects the others.
+
+- `contracts/` states, records and interfaces, also published as JSON Schema
+- `decisions/` the rules, with example files that the Rattle version must also pass
+- `gateway/` receives webhooks
+- `security/` signature checks, OpenBao, and the page for linking a Jira account
+- `orchestrator/` the Temporal workflow and the log
+- `connectors/` Jira, GitHub, the Claude agents, and the stand-ins for Entra and the agents
+- `apps/` the programs that run
+- `kubernetes/` the Helm chart and settings for each environment
+- `tests/` one folder for each of the above

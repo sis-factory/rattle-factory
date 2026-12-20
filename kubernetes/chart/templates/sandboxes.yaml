@@ -1,0 +1,35 @@
+# Where AI-written code runs. Nothing in here can reach anything: no internet, no factory,
+# no name lookup, no Kubernetes. Work is passed in and out from outside.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.sandboxNamespace }}
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: no-network, namespace: {{ .Values.sandboxNamespace }}}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: default, namespace: {{ .Values.sandboxNamespace }}}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: LimitRange
+metadata: {name: limits, namespace: {{ .Values.sandboxNamespace }}}
+spec:
+  limits:
+    - type: Container
+      default: {cpu: "2", memory: 2Gi, ephemeral-storage: 4Gi}
+      defaultRequest: {cpu: 100m, memory: 128Mi, ephemeral-storage: 256Mi}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata: {name: quota, namespace: {{ .Values.sandboxNamespace }}}
+spec: {hard: {pods: "10", limits.cpu: "20", limits.memory: 20Gi, secrets: "0"}}

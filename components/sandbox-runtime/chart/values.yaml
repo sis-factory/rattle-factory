@@ -1,4 +1,0 @@
-runtimeClassName: gvisor
-handler: runsc
-# Restrict sandbox pods to nodes that have runsc installed, e.g. {sis.io/gvisor: "true"}
-nodeSelector: {}

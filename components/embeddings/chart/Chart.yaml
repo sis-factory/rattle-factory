@@ -1,5 +1,0 @@
-apiVersion: v2
-name: sis-embeddings
-description: Local OpenAI-compatible embeddings server
-type: application
-version: 0.1.0

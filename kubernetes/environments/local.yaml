@@ -1,0 +1,3 @@
+# Settings come from the file .env, and programs restart when their code changes.
+openbao: {settings: false}
+reload: true

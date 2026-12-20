@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: postgres-init}
+data:
+  factory.sh: |
+    psql -v ON_ERROR_STOP=1 -v pw="$FACTORY_DB_PASSWORD" <<'SQL'
+    create role factory login password :'pw';
+    create database factory owner factory;
+    SQL
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: postgres}
+spec:
+  serviceName: postgres
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: {{ .Values.postgresImage }}
+          env:
+            {{- include "secretEnv" (list . "POSTGRES_PASSWORD" "postgres-password") | nindent 12 }}
+            {{- include "secretEnv" (list . "FACTORY_DB_PASSWORD" "factory-db-password") | nindent 12 }}
+          ports: [{containerPort: 5432}]
+          # Over TCP: the first-time setup server only listens on a local socket.
+          readinessProbe: {exec: {command: [pg_isready, -h, 127.0.0.1, -U, postgres]}, periodSeconds: 3}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1Gi}}
+      volumes: [{name: init, configMap: {name: postgres-init}}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: {{ .Values.storage }}}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres}
+spec: {selector: {app: postgres}, ports: [{port: 5432}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: temporal}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: temporal}}
+  template:
+    metadata: {labels: {app: temporal}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: temporal
+          image: {{ .Values.temporalImage }}
+          env:
+            - {name: DB, value: postgres12}
+            - {name: DB_PORT, value: "5432"}
+            - {name: POSTGRES_SEEDS, value: postgres}
+            - {name: POSTGRES_USER, value: postgres}
+            - {name: DEFAULT_NAMESPACE_RETENTION, value: "{{ .Values.keepClosedHours }}h"}
+            {{- include "secretEnv" (list . "POSTGRES_PWD" "postgres-password") | nindent 12 }}
+          ports: [{containerPort: 7233}]
+          readinessProbe: {tcpSocket: {port: 7233}, periodSeconds: 3}
+          resources: {requests: {cpu: 200m, memory: 256Mi}, limits: {memory: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: temporal}
+spec: {selector: {app: temporal}, ports: [{port: 7233}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: temporal-ui}
+spec:
+  selector: {matchLabels: {app: temporal-ui}}
+  template:
+    metadata: {labels: {app: temporal-ui}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: ui
+          image: {{ .Values.temporalUiImage }}
+          env: [{name: TEMPORAL_ADDRESS, value: "temporal:7233"}]
+          ports: [{containerPort: 8080}]
+          resources: {requests: {cpu: 20m, memory: 64Mi}, limits: {memory: 256Mi}}

@@ -1,5 +1,0 @@
-apiVersion: v2
-name: sis-context-api
-description: Hybrid retrieval and CONTEXT.md packs
-type: application
-version: 0.1.0

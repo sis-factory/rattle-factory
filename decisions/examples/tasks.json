@@ -1,0 +1,10 @@
+[
+  {"name": "approve all", "total": 5, "approved": [], "merged": [], "requested": [], "starts": [1, 2, 3, 4, 5]},
+  {"name": "only the first two", "total": 5, "approved": [], "merged": [], "requested": [1, 2], "starts": [1, 2]},
+  {"name": "the next batch waits for the merge", "total": 5, "approved": [1, 2], "merged": [1], "requested": [3], "starts": null},
+  {"name": "the next batch after the merge", "total": 5, "approved": [1, 2], "merged": [1, 2], "requested": [3, 4], "starts": [3, 4]},
+  {"name": "the rest after the merge", "total": 5, "approved": [1, 2], "merged": [1, 2], "requested": [], "starts": [3, 4, 5]},
+  {"name": "a task that does not exist", "total": 2, "approved": [], "merged": [], "requested": [3], "starts": null},
+  {"name": "a task that already ran", "total": 2, "approved": [1], "merged": [1], "requested": [1], "starts": null},
+  {"name": "nothing left", "total": 2, "approved": [1, 2], "merged": [1, 2], "requested": [], "starts": null}
+]

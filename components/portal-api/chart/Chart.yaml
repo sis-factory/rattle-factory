@@ -1,5 +1,0 @@
-apiVersion: v2
-name: sis-portal-api
-description: Task history, cost, lessons and live event stream
-type: application
-version: 0.1.0

@@ -1,0 +1,132 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: people}
+data:
+  people.json: {{ .Values.people | toJson | quote }}
+{{- $apps := list
+  (dict "name" "gateway" "run" (list "python" "-m" "apps.gateway_main") "port" true)
+  (dict "name" "worker" "run" (list "python" "-m" "apps.worker_main") "port" false)
+  (dict "name" "linker" "run" (list "python" "-m" "apps.linker_main") "port" true) }}
+{{- $code := list "apps" "connectors" "contracts" "decisions" "gateway" "orchestrator" "security" }}
+{{- if .Values.fakeJira }}
+{{- $serve := list "--factory" "--host" "0.0.0.0" "--port" "8080" "--no-access-log" }}
+{{- range $fake := list "jira" "github" }}
+{{- $run := concat (list "uvicorn" (printf "apps.fake_%s:create" $fake)) $serve }}
+{{- $apps = append $apps (dict "name" (printf "fake-%s" $fake) "port" true "run" $run) }}
+{{- end }}
+{{- end }}
+{{- range $app := $apps }}
+{{- $bao := has $app.name (list "worker" "linker") }}
+{{- $fake := hasPrefix "fake-" $app.name }}
+{{- /* The fakes forget everything when they restart, so only their own file restarts them. */}}
+{{- $watch := $fake | ternary (list (printf "apps/%s.py" ($app.name | replace "-" "_"))) $code }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: {{ $app.name }}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: {{ $app.name }}}}
+  template:
+    metadata:
+      labels: {app: {{ $app.name }}{{ if $bao }}, reads-secrets: "true"{{ end }}}
+      annotations:
+        people: {{ $.Values.people | toJson | sha256sum }}
+        {{- if eq $app.name "worker" }}
+        settings: {{ $.Values.settingsVersion | quote }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- if $bao }}
+      serviceAccountName: {{ $app.name }}
+      {{- end }}
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: app
+          image: {{ $.Values.image }}
+          imagePullPolicy: IfNotPresent
+          {{- if $.Values.reload }}
+          command: {{ concat (list "python" "-m" "apps.reload") $watch (list "--") $app.run | toJson }}
+          {{- else }}
+          command: {{ $app.run | toJson }}
+          {{- end }}
+          securityContext: {{- include "locked" $ | nindent 12 }}
+          env:
+            {{- if $.Values.reload }}
+            # Changes on a Mac or Windows disk aren't announced inside a cluster, so look for them.
+            - {name: WATCHFILES_FORCE_POLLING, value: "true"}
+            - {name: WATCHFILES_POLL_DELAY_MS, value: "500"}
+            {{- end }}
+            {{- if $fake }}
+            - {name: GATEWAY_URL, value: "http://gateway:8080"}
+            {{- else if ne $app.name "linker" }}
+            {{- include "appEnv" $ | nindent 12 }}
+            {{- end }}
+            {{- if eq $app.name "worker" }}
+            {{- include "secretEnv" (list $ "JIRA_USER" "jira-user") | nindent 12 }}
+            {{- include "secretEnv" (list $ "JIRA_TOKEN" "jira-token") | nindent 12 }}
+            - {name: SETTINGS_IN_OPENBAO, value: {{ $.Values.openbao.settings | quote }}}
+            - {name: GITHUB_URL, value: {{ $.Values.github.url | quote }}}
+            - name: GITHUB_TOKEN
+              valueFrom: {secretKeyRef: {name: github, key: token}}
+            {{- else if ne $app.name "linker" }}
+            - name: GITHUB_WEBHOOK_SECRETS
+              valueFrom: {secretKeyRef: {name: github, key: webhook-secrets}}
+            {{- include "secretEnv" (list $ "JIRA_WEBHOOK_SECRETS" "jira-webhook-secrets") | nindent 12 }}
+            {{- end }}
+            {{- if $bao }}
+            - {name: OPENBAO_ADDR, value: "http://openbao:8200"}
+            - {name: OPENBAO_TOKEN_FILE, value: /openbao/token}
+            - {name: OPENBAO_ROLE, value: {{ $app.name }}}
+            - {name: LINK_URL, value: {{ $.Values.linkUrl | quote }}}
+            - {name: ATLASSIAN_SIGN_IN_URL, value: {{ $.Values.atlassian.signInUrl | quote }}}
+            - {name: ATLASSIAN_AUTH_URL, value: {{ $.Values.atlassian.authUrl | quote }}}
+            - {name: ATLASSIAN_API_URL, value: {{ $.Values.atlassian.apiUrl | quote }}}
+            - {name: JIRA_CLOUD_ID, value: {{ $.Values.atlassian.cloudId | quote }}}
+            - {name: JIRA_CLIENT_ID, value: {{ $.Values.atlassian.clientId | quote }}}
+            - name: JIRA_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: jira-app, key: client-secret}}
+            {{- end }}
+          {{- if and (eq $app.name "worker") (not $.Values.openbao.settings) }}
+          envFrom: [{secretRef: {name: worker-settings, optional: true}}]
+          {{- end }}
+          {{- if $app.port }}
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 3}
+          {{- end }}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: people, mountPath: /config, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            {{- if $.Values.reload }}
+            {{- range $code }}
+            - {name: code-{{ . }}, mountPath: /app/{{ . }}, readOnly: true}
+            {{- end }}
+            {{- end }}
+            {{- if $bao }}
+            - {name: identity, mountPath: /openbao, readOnly: true}
+            {{- end }}
+      volumes:
+        - {name: people, configMap: {name: people}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+        {{- if $.Values.reload }}
+        {{- range $code }}
+        - {name: code-{{ . }}, hostPath: {path: /src/{{ . }}, type: Directory}}
+        {{- end }}
+        {{- end }}
+        {{- if $bao }}
+        - name: identity
+          projected: {sources: [{serviceAccountToken: {path: token, audience: openbao, expirationSeconds: 600}}]}
+        {{- end }}
+{{- if $app.port }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $app.name }}}
+spec:
+  selector: {app: {{ $app.name }}}
+  ports: [{port: 8080}]
+{{- end }}
+{{- end }}

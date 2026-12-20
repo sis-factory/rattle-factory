@@ -1,0 +1,566 @@
+{
+  "$defs": {
+    "Command": {
+      "additionalProperties": false,
+      "properties": {
+        "verb": {
+          "$ref": "#/$defs/Verb"
+        },
+        "tasks": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "text": {
+          "default": "",
+          "maxLength": 10000,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verb"
+      ],
+      "title": "Command",
+      "type": "object"
+    },
+    "EpicState": {
+      "enum": [
+        "epic.new",
+        "epic.drafting_plan",
+        "epic.plan_to_approve",
+        "epic.stories_created",
+        "epic.question_open",
+        "epic.answered",
+        "epic.to_accept",
+        "epic.done",
+        "epic.paused",
+        "epic.needs_help",
+        "epic.expired",
+        "epic.cancelled",
+        "epic.reopening"
+      ],
+      "title": "EpicState",
+      "type": "string"
+    },
+    "Event": {
+      "description": "What can happen to an item. People cause some; agents, checks and timers the rest.",
+      "enum": [
+        "start",
+        "approve",
+        "changes",
+        "reject",
+        "send_back",
+        "answer",
+        "ask",
+        "change_code",
+        "accept",
+        "stop",
+        "resume",
+        "retry",
+        "restart",
+        "redesign",
+        "cancel",
+        "reopen",
+        "confirm",
+        "merged",
+        "pr_approved",
+        "pr_closed",
+        "code_pushed",
+        "merge_reverted",
+        "plan_ready",
+        "design_ready",
+        "question_asked",
+        "context_restored",
+        "sandbox_free",
+        "code_ready",
+        "check_passed",
+        "check_failed",
+        "ci_passed",
+        "ci_failed",
+        "correction_clear",
+        "correction_check_failed",
+        "beyond_design",
+        "reply_posted",
+        "conflict",
+        "conflict_resolved",
+        "tasks_finished",
+        "stories_finished",
+        "story_sent_back",
+        "plan_revised",
+        "limit_reached",
+        "timed_out"
+      ],
+      "title": "Event",
+      "type": "string"
+    },
+    "ItemKind": {
+      "enum": [
+        "epic",
+        "story",
+        "task"
+      ],
+      "title": "ItemKind",
+      "type": "string"
+    },
+    "ItemRef": {
+      "additionalProperties": false,
+      "description": "One ticket, and the team and repository it belongs to.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "team": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Team",
+          "type": "string"
+        },
+        "repo": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Repo",
+          "type": "string"
+        },
+        "jira_key": {
+          "pattern": "^[A-Z][A-Z0-9_]{1,30}-[1-9][0-9]{0,9}$",
+          "title": "Jira Key",
+          "type": "string"
+        },
+        "parent_key": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{1,30}-[1-9][0-9]{0,9}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Key"
+        },
+        "pull_request": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pull Request"
+        }
+      },
+      "required": [
+        "kind",
+        "team",
+        "repo",
+        "jira_key"
+      ],
+      "title": "ItemRef",
+      "type": "object"
+    },
+    "PermissionDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed": {
+          "title": "Allowed",
+          "type": "boolean"
+        },
+        "reason": {
+          "$ref": "#/$defs/Reason"
+        },
+        "detail": {
+          "default": "",
+          "maxLength": 10000,
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "allowed",
+        "reason"
+      ],
+      "title": "PermissionDecision",
+      "type": "object"
+    },
+    "Reason": {
+      "enum": [
+        "allowed",
+        "account_not_linked",
+        "account_disabled",
+        "jira_not_linked",
+        "missing_role",
+        "no_ticket_access",
+        "no_repo_access",
+        "service_account_denied",
+        "move_not_allowed",
+        "deciders_disagree"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "Source": {
+      "enum": [
+        "jira",
+        "github",
+        "teams",
+        "system"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "StoryState": {
+      "enum": [
+        "story.waiting",
+        "story.designing",
+        "story.question_open",
+        "story.answered",
+        "story.tasks_to_approve",
+        "story.in_delivery",
+        "story.checking",
+        "story.to_accept",
+        "story.done",
+        "story.paused",
+        "story.needs_help",
+        "story.expired",
+        "story.cancelled",
+        "story.sent_back",
+        "story.reopening"
+      ],
+      "title": "StoryState",
+      "type": "string"
+    },
+    "TaskState": {
+      "enum": [
+        "task.question_open",
+        "task.answered",
+        "task.held",
+        "task.queued",
+        "task.coding",
+        "task.checking",
+        "task.ci_running",
+        "task.awaiting_review",
+        "task.answering",
+        "task.fix_requested",
+        "task.correcting",
+        "task.updating_branch",
+        "task.approved",
+        "task.merged",
+        "task.pr_closed",
+        "task.reopened_after_merge",
+        "task.paused",
+        "task.needs_help",
+        "task.expired",
+        "task.cancelled",
+        "task.reopening"
+      ],
+      "title": "TaskState",
+      "type": "string"
+    },
+    "UserRef": {
+      "additionalProperties": false,
+      "description": "A person. The Entra ID is the identity; the others are linked to it.",
+      "properties": {
+        "entra_id": {
+          "format": "uuid",
+          "title": "Entra Id",
+          "type": "string"
+        },
+        "display_name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Display Name",
+          "type": "string"
+        },
+        "jira_account_id": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Jira Account Id"
+        },
+        "github_login": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Github Login"
+        }
+      },
+      "required": [
+        "entra_id",
+        "display_name"
+      ],
+      "title": "UserRef",
+      "type": "object"
+    },
+    "Verb": {
+      "enum": [
+        "start",
+        "approve",
+        "changes",
+        "reject",
+        "send_back",
+        "answer",
+        "accept",
+        "stop",
+        "resume",
+        "retry",
+        "restart",
+        "redesign",
+        "cancel",
+        "reopen",
+        "confirm",
+        "status",
+        "message"
+      ],
+      "title": "Verb",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One entry in the log. A move that is not in the diagram cannot be recorded as allowed.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "correlation_id": {
+      "format": "uuid",
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    },
+    "item": {
+      "$ref": "#/$defs/ItemRef"
+    },
+    "from_state": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EpicState"
+        },
+        {
+          "$ref": "#/$defs/StoryState"
+        },
+        {
+          "$ref": "#/$defs/TaskState"
+        }
+      ],
+      "title": "From State"
+    },
+    "to_state": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EpicState"
+        },
+        {
+          "$ref": "#/$defs/StoryState"
+        },
+        {
+          "$ref": "#/$defs/TaskState"
+        }
+      ],
+      "title": "To State"
+    },
+    "from_number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "From Number"
+    },
+    "to_number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "To Number"
+    },
+    "resume_stack": {
+      "default": [],
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/EpicState"
+          },
+          {
+            "$ref": "#/$defs/StoryState"
+          },
+          {
+            "$ref": "#/$defs/TaskState"
+          }
+        ]
+      },
+      "title": "Resume Stack",
+      "type": "array"
+    },
+    "trigger": {
+      "$ref": "#/$defs/Event"
+    },
+    "command": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Command"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "source_message_id": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Message Id"
+    },
+    "invoked_by": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/UserRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "performed_by": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Performed By",
+      "type": "string"
+    },
+    "decision": {
+      "$ref": "#/$defs/PermissionDecision"
+    },
+    "approved_version": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approved Version"
+    },
+    "workflow_id": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Workflow Id",
+      "type": "string"
+    },
+    "run_id": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "sandbox_id": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sandbox Id"
+    },
+    "commit_sha": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{40,64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Commit Sha"
+    },
+    "attempt": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "event_id",
+    "correlation_id",
+    "occurred_at",
+    "item",
+    "from_state",
+    "to_state",
+    "trigger",
+    "source",
+    "performed_by",
+    "decision",
+    "workflow_id",
+    "run_id"
+  ],
+  "title": "StateChange",
+  "type": "object"
+}

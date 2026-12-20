@@ -1,0 +1,285 @@
+#!/usr/bin/env bash
+# Run the factory's Kubernetes clusters.   ./cluster up|check|set|status|open|down local|test|staging
+set -euo pipefail
+cd "$(dirname "$0")"
+
+action="${1:-}" env="${2:-}" option="${3:-}"
+usage() { cat <<'EOT'
+usage: ./cluster up|check|set|status|open|catch-up|down  local|test|staging
+  up local              settings come from .env; saving a Python file restarts what uses it
+  up local --no-reload  run the built image as test and staging do
+  catch-up test <HOURS> read Jira's last hours again for missed commands; an outage of the
+                        factory itself is noticed without this
+  set test <NAME>       change a setting in the OpenBao of test; asks for the value
+  down local --delete   also erase the data
+EOT
+  exit 2; }
+case "$env" in
+  local|test|staging) ;;
+  *) usage ;;
+esac
+
+name="factory-$env" node="factory-$env-control-plane" machine="software-factory"
+export KIND_EXPERIMENTAL_PROVIDER=podman
+case "$(uname -s)" in
+  Darwin) on_mac=yes; export CONTAINER_CONNECTION="$machine-root" ;;  # Podman needs a Linux machine
+  Linux) on_mac="" ;;                                                # also Windows, through WSL 2
+  *) echo "Run this on macOS, on Linux, or on Windows inside WSL 2."; exit 1 ;;
+esac
+# Its own file, so your normal kubectl settings are never touched.
+mkdir -p .cluster && export KUBECONFIG="$PWD/.cluster/$env.kubeconfig"
+code=(apps connectors contracts decisions gateway orchestrator security)
+images=(docker.io/library/postgres:18.7-bookworm docker.io/temporalio/auto-setup:1.29.7
+        docker.io/temporalio/ui:2.61.0 docker.io/library/busybox:1.37
+        docker.io/openbao/openbao:2.7.4)
+say() { printf '\n== %s\n' "$*"; }
+in_factory() { kubectl -n factory "$@"; }
+exists() { podman container exists "$node" 2>/dev/null; }
+
+check_tools() {
+  local tool missing=""
+  for tool in podman kind kubectl helm openssl; do
+    command -v "$tool" >/dev/null || missing+=" $tool"
+  done
+  [ -z "$missing" ] || { echo "Please install:$missing   (see README.md)"; exit 1; }
+  [ -z "$on_mac" ] || return 0
+  [ -e /sys/fs/cgroup/cgroup.controllers ] ||
+    { echo "This Linux uses the old cgroup v1. On WSL, run 'wsl --update' in Windows."; exit 1; }
+  [ -d /run/systemd/system ] || { cat <<'EOT'
+systemd isn't running. On WSL, put these two lines in /etc/wsl.conf:
+  [boot]
+  systemd=true
+then run 'wsl --shutdown' in Windows and open WSL again.
+EOT
+    exit 1; }
+  case "$PWD" in /mnt/[a-z]/*) echo "Note: this folder is on the Windows disk, which is slow and can't protect
+      files such as .env. A folder inside WSL, such as ~/software-factory, is better." ;; esac
+}
+
+start_machine() {
+  [ -n "$on_mac" ] || return 0
+  podman machine inspect "$machine" >/dev/null 2>&1 ||
+    podman machine init --cpus 4 --memory 8192 --disk-size 60 --rootful "$machine"
+  [ "$(podman machine inspect "$machine" --format '{{.State}}')" = running ] || podman machine start "$machine"
+}
+
+create_cluster() {
+  local folder config="kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane"
+  if [ "$env" = local ]; then  # only the code folders: never .env or .cluster
+    config+=$'\n    extraMounts:'
+    for folder in "${code[@]}"; do
+      config+=$'\n'"      - {hostPath: \"$PWD/$folder\", containerPath: /src/$folder, readOnly: true}"
+    done
+  fi
+  local run=()
+  if [ -z "$on_mac" ] && [ "$(id -u)" != 0 ]; then
+    run=(systemd-run --scope --user -p Delegate=yes)  # without root, Kubernetes needs this
+  fi
+  printf '%s\n' "$config" | ${run[@]+"${run[@]}"} kind create cluster --name "$name" --wait 120s --config -
+}
+
+stop_node() {
+  # Let Postgres and the others end properly. The node itself would only wait and then be killed.
+  podman exec "$node" sh -c 'systemctl stop kubelet; crictl ps -q | xargs -r -n 1 -P 20 crictl stop -t 15' \
+    >/dev/null 2>&1 || true
+  podman stop -t 5 "$node" >/dev/null 2>&1
+}
+
+load() {  # copy an image into the cluster unless it already has it
+  local id; id="$(podman image inspect "$1" --format '{{.Id}}')"
+  podman exec "$node" crictl images -o json | grep -q "$id" && return
+  podman save -q "$1" -o ".cluster/$env-image.tar"
+  kind load image-archive ".cluster/$env-image.tar" --name "$name"
+  rm -f ".cluster/$env-image.tar"
+}
+
+new_secret() {  # name, then key=length; does nothing if it exists
+  local secret="$1" pair args=(); shift
+  if in_factory get secret "$secret" >/dev/null 2>&1; then return; fi
+  for pair in "$@"; do
+    (umask 077; openssl rand -hex "$((${pair#*=} / 2))" | tr -d '\n' > ".cluster/$env-${pair%%=*}")
+    args+=("--from-file=${pair%%=*}=.cluster/$env-${pair%%=*}")
+  done
+  in_factory create secret generic "$secret" "${args[@]}"
+  for pair in "$@"; do rm -f ".cluster/$env-${pair%%=*}"; done
+}
+
+make_secrets() {
+  new_secret factory-secrets postgres-password=48 factory-db-password=48 \
+    jira-webhook-secrets=48 jira-token=48 jira-user=8
+  new_secret jira-app client-secret=48
+  new_secret github token=48 webhook-secrets=48
+  # Without this key OpenBao's data can't be read. It exists only in the cluster.
+  if ! in_factory get secret openbao-seal >/dev/null 2>&1; then
+    (umask 077; openssl rand -out ".cluster/$env-seal" 32)
+    in_factory create secret generic openbao-seal --from-file=key=".cluster/$env-seal"
+    rm -f ".cluster/$env-seal"
+  fi
+}
+
+openbao_rules() {
+  in_factory rollout status statefulset/openbao --timeout=180s >/dev/null
+  local pass answer try
+  # Just after a restart OpenBao can't reach Kubernetes yet and refuses every login.
+  for try in $(seq 30); do
+    if pass="$(in_factory create token openbao-admin --audience openbao --duration 10m 2>&1)" &&
+      answer="$({ printf "JWT='%s'\n" "$pass"; cat kubernetes/openbao/setup.sh; } |
+        in_factory exec -i openbao-0 -- sh -s 2>&1)"; then return 0; fi
+    sleep 2
+  done
+  echo "OpenBao could not be set up: ${answer:-$pass}"; return 1
+}
+
+check_setting() {  # name, value
+  case "$1" in
+    ANTHROPIC_API_KEY) ;;
+    REQUIREMENTS_MODEL|ARCHITECT_MODEL|REOPENING_MODEL)
+      case "$2" in cheap|high) ;; *) echo "$1 must be cheap or high" >&2; exit 1 ;; esac ;;
+    *) echo "unknown setting: $1 (see .env.example)" >&2; exit 1 ;;
+  esac
+}
+
+read_env_file() {  # .env as plain NAME=value lines; it is never run as a script
+  local line key value
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ "$line" =~ ^[[:space:]]*([A-Z_]+)[[:space:]]*=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$ ]] ||
+      { echo ".env has a line that isn't NAME=value" >&2; exit 1; }
+    key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]:-}"
+    if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then value="${BASH_REMATCH[1]}"; fi
+    check_setting "$key" "$value"
+    printf '%s=%s\n' "$key" "$value"
+  done < .env
+}
+
+settings_from_env_file() {
+  [ -e .env ] || (umask 077; cp .env.example .env)
+  local lines; lines="$(read_env_file)"
+  printf '%s\n' "$lines" |
+    in_factory create secret generic worker-settings --from-env-file=/dev/stdin --dry-run=client -o yaml |
+    in_factory apply --server-side --force-conflicts -f - >/dev/null
+  in_factory get secret worker-settings -o jsonpath='{.metadata.resourceVersion}'
+}
+
+set_in_openbao() {
+  [ "$env" != local ] || { echo "local uses the file .env: edit it, then run ./cluster up local"; exit 1; }
+  exists || { echo "start it first: ./cluster up $env"; exit 1; }
+  [ -n "$option" ] || usage
+  local value; read -rsp "$option (it isn't shown): " value; echo
+  check_setting "$option" "$value"
+  # The value goes through stdin, so it never appears in a list of running commands.
+  local pass; pass="$(in_factory create token settings-writer --audience openbao --duration 10m)"
+  printf '%s\n%s' "$pass" "$value" |
+    in_factory exec -i openbao-0 -- sh -c '
+      read -r jwt
+      BAO_TOKEN="$(printf %s "$jwt" | bao write -field=token auth/kubernetes/login role=settings-writer jwt=-)" || exit 1
+      export BAO_TOKEN; value="$(cat)"
+      printf %s "$value" | bao kv put -cas=0 -mount=secret factory "$1=-" >/dev/null 2>&1 ||
+        printf %s "$value" | bao kv patch -method=patch -mount=secret factory "$1=-" >/dev/null' sh "$option"
+  in_factory rollout restart deploy/worker >/dev/null
+  in_factory rollout status deploy/worker --timeout=120s >/dev/null
+  echo "saved; the worker uses it now"
+}
+
+up() {
+  check_tools
+  say "Podman"; start_machine
+  local reload="" extra=""
+  if [ "$env" = local ] && [ "$option" != --no-reload ]; then reload=yes extra="--group reload"; fi
+  say "Image"; podman build -q -t "localhost/software-factory:$env" --build-arg EXTRA="$extra" -f Containerfile .
+  local tag; tag="localhost/software-factory:$(podman image inspect "localhost/software-factory:$env" --format '{{.Id}}' | cut -c1-12)"
+  podman tag "localhost/software-factory:$env" "$tag"
+  say "Cluster"
+  if exists; then podman start "$node" >/dev/null; else create_cluster; fi
+  kind export kubeconfig --name "$name" >/dev/null 2>&1
+  until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 1; done
+  if [ -n "$reload" ] && ! podman exec "$node" test -d /src/apps; then
+    echo "Hot reload is off: this cluster was made before it existed. To turn it on, recreate the"
+    echo "cluster: ./cluster down local --delete   and then   ./cluster up local"
+    reload=""
+  fi
+  local image
+  for image in "${images[@]}"; do
+    podman image exists "$image" || podman pull -q "$image"
+    load "$image"
+  done
+  load "$tag"
+  say "Factory"
+  kubectl create namespace factory --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  make_secrets
+  local version=""
+  if [ "$env" = local ]; then version="$(settings_from_env_file)"; fi
+  helm upgrade --install factory kubernetes/chart -n factory -f kubernetes/environments/demo.yaml \
+    -f "kubernetes/environments/$env.yaml" --set image="$tag" --set-string settingsVersion="$version" \
+    --set reload="$([ -n "$reload" ] && echo true || echo false)" >/dev/null
+  openbao_rules
+  local part
+  for part in $(in_factory get statefulset,deployment -o name); do
+    in_factory rollout status "$part" --timeout=300s >/dev/null || { in_factory get pods; exit 1; }
+  done
+  [ -z "$reload" ] || echo "Hot reload is on."
+  check
+}
+
+check() {
+  say "Sandbox isolation"
+  local box=(kubectl -n factory-sandboxes) target ips
+  "${box[@]}" delete pod probe --ignore-not-found --now >/dev/null
+  in_factory delete pod probe --ignore-not-found --now >/dev/null
+  trap 'kubectl -n factory-sandboxes delete pod probe --ignore-not-found --now >/dev/null 2>&1; kubectl -n factory delete pod probe --ignore-not-found --now >/dev/null 2>&1' EXIT
+  "${box[@]}" apply -f kubernetes/sandbox-probe.yaml >/dev/null
+  in_factory apply -f kubernetes/sandbox-probe.yaml >/dev/null
+  in_factory label pod probe reads-secrets=true >/dev/null  # so that it can reach OpenBao too
+  "${box[@]}" wait --for=condition=Ready pod/probe --timeout=60s >/dev/null
+  in_factory wait --for=condition=Ready pod/probe --timeout=60s >/dev/null
+  ips="$(in_factory get svc -o jsonpath='{range .items[*]}{.metadata.name}={.spec.clusterIP}:{.spec.ports[0].port} {end}')"
+  ips+="kubernetes=$(kubectl get svc kubernetes -o jsonpath='{.spec.clusterIP}'):443 "
+  ips+="name-lookup=$(kubectl -n kube-system get svc kube-dns -o jsonpath='{.spec.clusterIP}'):53 internet=1.1.1.1:443"
+  for target in $ips; do
+    local host="${target#*=}"; local try=(nc -z -w 3 "${host%:*}" "${host#*:}")
+    # The same attempt from inside the factory must work, or the test proves nothing.
+    # After a restart, Kubernetes reports parts as ready before they are, so allow them time.
+    local tries=0
+    until in_factory exec probe -- "${try[@]}" 2>/dev/null; do
+      tries=$((tries + 1))
+      [ "$tries" -lt 40 ] || { echo "FAILED: ${target%%=*} can't be tested, it isn't reachable at all"; exit 1; }
+      sleep 2
+    done
+    if "${box[@]}" exec probe -- "${try[@]}" 2>/dev/null; then echo "FAILED: a sandbox reached ${target%%=*}"; exit 1; fi
+    echo "  blocked: ${target%%=*}"
+  done
+  if "${box[@]}" exec probe -- test -e /var/run/secrets/kubernetes.io 2>/dev/null; then echo "FAILED: a sandbox has a Kubernetes token"; exit 1; fi
+  if "${box[@]}" exec probe -- touch /x 2>/dev/null; then echo "FAILED: a sandbox can change its system"; exit 1; fi
+  echo "  no credentials, read-only system"
+  say "A ticket through the factory"
+  in_factory rollout status deploy/worker --timeout=120s >/dev/null
+  in_factory exec deploy/worker -- env SHOW="${SHOW:-}" python -m apps.smoke
+}
+
+case "$action" in
+  up) up ;;
+  check) check ;;
+  set) set_in_openbao ;;
+  catch-up) in_factory exec deploy/worker -- python -m apps.catch_up "${option:?give the number of hours}" ;;
+  status) exists || { echo "no $env cluster"; exit 0; }; podman ps -a --filter "name=$node" --format '{{.Names}}: {{.Status}}'; kubectl get pods -n factory ;;
+  open)
+    echo "Link a Jira account: http://localhost:8090/link"
+    echo "Temporal:            http://localhost:8233     (Ctrl-C to close)"
+    trap 'kill $(jobs -p) 2>/dev/null' EXIT
+    in_factory port-forward svc/linker 8090:8080 >/dev/null &
+    in_factory port-forward svc/fake-jira 8091:8080 >/dev/null &
+    in_factory port-forward deploy/temporal-ui 8233:8080 >/dev/null &
+    wait ;;
+  down)
+    exists || { echo "no $env cluster"; exit 0; }
+    if [ "$option" = --delete ]; then
+      read -r -p "Erase the $env cluster and all its data? Type its name ($name): " answer
+      [ "$answer" = "$name" ] || { echo "nothing was deleted"; exit 1; }
+      kind delete cluster --name "$name"
+    else stop_node; echo "stopped; the data is kept"; fi ;;
+  *) usage ;;
+esac

@@ -1,20 +1,57 @@
 [project]
-name = "sis"
+name = "software-factory"
 version = "0.1.0"
-description = "Modular, lightweight enterprise software factory"
-requires-python = ">=3.12"
+description = "Jira-driven, Entra-governed software factory"
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=2.23.0",
+    "fastapi>=0.168.3",
+    "httpx>=0.29.0",
+    "psycopg[binary,pool]>=3.3.10",
+    "pydantic>=2.14.4",
+    "temporalio>=1.38.0",
+    "uvicorn>=0.58.0",
+]
 
-[tool.uv.workspace]
-members = ["libs/contracts", "components/portal-api", "components/injection-guard", "libs/context", "components/embeddings", "components/context-api", "components/context-ingest", "components/git-broker", "components/sandbox-provisioner", "components/sandbox-gateway", "components/agent-runner", "components/orchestrator-worker", "components/jira-connector"]
-
-[dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27", "pytest-asyncio>=0.24", "temporalio>=1.7"]
+[tool.uv]
+package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--import-mode=importlib -q"
 asyncio_mode = "auto"
-asyncio_default_fixture_loop_scope = "function"
-pythonpath = ["components/portal-api/src", "components/injection-guard/src"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S603", "S607"]
+
+[tool.mypy]
+strict = true
+packages = ["contracts", "decisions", "gateway", "security", "orchestrator", "connectors", "apps"]
+
+[dependency-groups]
+dev = [
+    {include-group = "reload"},
+    "import-linter>=2.18",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+]
+reload = [
+    "watchfiles>=1.3.0",
+]
+
+[tool.importlinter]
+root_packages = ["contracts", "decisions", "gateway", "security", "orchestrator", "connectors", "apps"]
+
+[[tool.importlinter.contracts]]
+name = "Only apps may connect the modules; the modules share contracts and decisions"
+type = "layers"
+layers = ["apps", "gateway | security | orchestrator | connectors", "decisions", "contracts"]

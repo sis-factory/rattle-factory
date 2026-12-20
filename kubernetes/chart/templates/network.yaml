@@ -1,0 +1,8 @@
+# Inside the factory, only its own parts may connect to each other.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: only-from-the-factory}
+spec:
+  podSelector: {matchExpressions: [{key: app, operator: NotIn, values: [openbao]}]}
+  policyTypes: [Ingress]
+  ingress: [{from: [{podSelector: {}}]}]

@@ -1,0 +1,11 @@
+*
+!pyproject.toml
+!uv.lock
+!contracts
+!decisions
+!security
+!gateway
+!connectors
+!orchestrator
+!apps
+**/__pycache__

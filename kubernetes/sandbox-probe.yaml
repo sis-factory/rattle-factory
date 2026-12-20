@@ -1,0 +1,17 @@
+# Tries to reach everything a sandbox must not reach. Used by ./cluster check.
+apiVersion: v1
+kind: Pod
+metadata: {name: probe}
+spec:
+  restartPolicy: Never
+  enableServiceLinks: false
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: probe
+      image: docker.io/library/busybox:1.37
+      imagePullPolicy: IfNotPresent
+      command: [sleep, "300"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: [ALL]}

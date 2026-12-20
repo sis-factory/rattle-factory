@@ -1,0 +1,1561 @@
+[
+  {
+    "from": "epic.answered",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.answered",
+    "event": "context_restored",
+    "to": [
+      "epic.drafting_plan"
+    ]
+  },
+  {
+    "from": "epic.answered",
+    "event": "limit_reached",
+    "to": [
+      "epic.needs_help"
+    ]
+  },
+  {
+    "from": "epic.answered",
+    "event": "stop",
+    "to": [
+      "epic.paused"
+    ]
+  },
+  {
+    "from": "epic.cancelled",
+    "event": "reopen",
+    "to": [
+      "epic.reopening"
+    ]
+  },
+  {
+    "from": "epic.drafting_plan",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.drafting_plan",
+    "event": "limit_reached",
+    "to": [
+      "epic.needs_help"
+    ]
+  },
+  {
+    "from": "epic.drafting_plan",
+    "event": "plan_ready",
+    "to": [
+      "epic.plan_to_approve"
+    ]
+  },
+  {
+    "from": "epic.drafting_plan",
+    "event": "question_asked",
+    "to": [
+      "epic.question_open"
+    ]
+  },
+  {
+    "from": "epic.drafting_plan",
+    "event": "stop",
+    "to": [
+      "epic.paused"
+    ]
+  },
+  {
+    "from": "epic.drafting_plan",
+    "event": "story_sent_back",
+    "to": [
+      "epic.drafting_plan"
+    ]
+  },
+  {
+    "from": "epic.expired",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.expired",
+    "event": "restart",
+    "to": [
+      "epic.answered",
+      "epic.drafting_plan",
+      "epic.needs_help",
+      "epic.paused",
+      "epic.plan_to_approve",
+      "epic.question_open",
+      "epic.reopening",
+      "epic.stories_created",
+      "epic.to_accept"
+    ]
+  },
+  {
+    "from": "epic.needs_help",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.needs_help",
+    "event": "retry",
+    "to": [
+      "epic.answered",
+      "epic.drafting_plan",
+      "epic.plan_to_approve",
+      "epic.question_open",
+      "epic.stories_created",
+      "epic.to_accept"
+    ]
+  },
+  {
+    "from": "epic.needs_help",
+    "event": "timed_out",
+    "to": [
+      "epic.expired"
+    ]
+  },
+  {
+    "from": "epic.new",
+    "event": "start",
+    "to": [
+      "epic.drafting_plan"
+    ]
+  },
+  {
+    "from": "epic.paused",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.paused",
+    "event": "resume",
+    "to": [
+      "epic.answered",
+      "epic.drafting_plan",
+      "epic.plan_to_approve",
+      "epic.question_open",
+      "epic.stories_created",
+      "epic.to_accept"
+    ]
+  },
+  {
+    "from": "epic.paused",
+    "event": "timed_out",
+    "to": [
+      "epic.expired"
+    ]
+  },
+  {
+    "from": "epic.plan_to_approve",
+    "event": "approve",
+    "to": [
+      "epic.stories_created"
+    ]
+  },
+  {
+    "from": "epic.plan_to_approve",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.plan_to_approve",
+    "event": "changes",
+    "to": [
+      "epic.drafting_plan"
+    ]
+  },
+  {
+    "from": "epic.plan_to_approve",
+    "event": "limit_reached",
+    "to": [
+      "epic.needs_help"
+    ]
+  },
+  {
+    "from": "epic.plan_to_approve",
+    "event": "reject",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.plan_to_approve",
+    "event": "stop",
+    "to": [
+      "epic.paused"
+    ]
+  },
+  {
+    "from": "epic.plan_to_approve",
+    "event": "story_sent_back",
+    "to": [
+      "epic.drafting_plan"
+    ]
+  },
+  {
+    "from": "epic.plan_to_approve",
+    "event": "timed_out",
+    "to": [
+      "epic.expired"
+    ]
+  },
+  {
+    "from": "epic.question_open",
+    "event": "answer",
+    "to": [
+      "epic.answered"
+    ]
+  },
+  {
+    "from": "epic.question_open",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.question_open",
+    "event": "limit_reached",
+    "to": [
+      "epic.needs_help"
+    ]
+  },
+  {
+    "from": "epic.question_open",
+    "event": "stop",
+    "to": [
+      "epic.paused"
+    ]
+  },
+  {
+    "from": "epic.question_open",
+    "event": "timed_out",
+    "to": [
+      "epic.expired"
+    ]
+  },
+  {
+    "from": "epic.reopening",
+    "event": "answer",
+    "to": [
+      "epic.reopening"
+    ]
+  },
+  {
+    "from": "epic.reopening",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.reopening",
+    "event": "confirm",
+    "to": [
+      "epic.drafting_plan"
+    ]
+  },
+  {
+    "from": "epic.reopening",
+    "event": "timed_out",
+    "to": [
+      "epic.expired"
+    ]
+  },
+  {
+    "from": "epic.stories_created",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.stories_created",
+    "event": "limit_reached",
+    "to": [
+      "epic.needs_help"
+    ]
+  },
+  {
+    "from": "epic.stories_created",
+    "event": "stop",
+    "to": [
+      "epic.paused"
+    ]
+  },
+  {
+    "from": "epic.stories_created",
+    "event": "stories_finished",
+    "to": [
+      "epic.to_accept"
+    ]
+  },
+  {
+    "from": "epic.stories_created",
+    "event": "story_sent_back",
+    "to": [
+      "epic.drafting_plan"
+    ]
+  },
+  {
+    "from": "epic.to_accept",
+    "event": "accept",
+    "to": [
+      "epic.done"
+    ]
+  },
+  {
+    "from": "epic.to_accept",
+    "event": "cancel",
+    "to": [
+      "epic.cancelled"
+    ]
+  },
+  {
+    "from": "epic.to_accept",
+    "event": "changes",
+    "to": [
+      "epic.drafting_plan"
+    ]
+  },
+  {
+    "from": "epic.to_accept",
+    "event": "limit_reached",
+    "to": [
+      "epic.needs_help"
+    ]
+  },
+  {
+    "from": "epic.to_accept",
+    "event": "stop",
+    "to": [
+      "epic.paused"
+    ]
+  },
+  {
+    "from": "epic.to_accept",
+    "event": "timed_out",
+    "to": [
+      "epic.expired"
+    ]
+  },
+  {
+    "from": "story.answered",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.answered",
+    "event": "context_restored",
+    "to": [
+      "story.designing"
+    ]
+  },
+  {
+    "from": "story.answered",
+    "event": "limit_reached",
+    "to": [
+      "story.needs_help"
+    ]
+  },
+  {
+    "from": "story.answered",
+    "event": "stop",
+    "to": [
+      "story.paused"
+    ]
+  },
+  {
+    "from": "story.cancelled",
+    "event": "reopen",
+    "to": [
+      "story.reopening"
+    ]
+  },
+  {
+    "from": "story.checking",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.checking",
+    "event": "check_failed",
+    "to": [
+      "story.tasks_to_approve"
+    ]
+  },
+  {
+    "from": "story.checking",
+    "event": "check_passed",
+    "to": [
+      "story.to_accept"
+    ]
+  },
+  {
+    "from": "story.checking",
+    "event": "limit_reached",
+    "to": [
+      "story.needs_help"
+    ]
+  },
+  {
+    "from": "story.checking",
+    "event": "stop",
+    "to": [
+      "story.paused"
+    ]
+  },
+  {
+    "from": "story.designing",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.designing",
+    "event": "design_ready",
+    "to": [
+      "story.tasks_to_approve"
+    ]
+  },
+  {
+    "from": "story.designing",
+    "event": "limit_reached",
+    "to": [
+      "story.needs_help"
+    ]
+  },
+  {
+    "from": "story.designing",
+    "event": "question_asked",
+    "to": [
+      "story.question_open"
+    ]
+  },
+  {
+    "from": "story.designing",
+    "event": "stop",
+    "to": [
+      "story.paused"
+    ]
+  },
+  {
+    "from": "story.expired",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.expired",
+    "event": "restart",
+    "to": [
+      "story.answered",
+      "story.checking",
+      "story.designing",
+      "story.in_delivery",
+      "story.needs_help",
+      "story.paused",
+      "story.question_open",
+      "story.reopening",
+      "story.sent_back",
+      "story.tasks_to_approve",
+      "story.to_accept"
+    ]
+  },
+  {
+    "from": "story.in_delivery",
+    "event": "approve",
+    "to": [
+      "story.in_delivery"
+    ]
+  },
+  {
+    "from": "story.in_delivery",
+    "event": "beyond_design",
+    "to": [
+      "story.tasks_to_approve"
+    ]
+  },
+  {
+    "from": "story.in_delivery",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.in_delivery",
+    "event": "limit_reached",
+    "to": [
+      "story.needs_help"
+    ]
+  },
+  {
+    "from": "story.in_delivery",
+    "event": "redesign",
+    "to": [
+      "story.designing"
+    ]
+  },
+  {
+    "from": "story.in_delivery",
+    "event": "send_back",
+    "to": [
+      "story.sent_back"
+    ]
+  },
+  {
+    "from": "story.in_delivery",
+    "event": "stop",
+    "to": [
+      "story.paused"
+    ]
+  },
+  {
+    "from": "story.in_delivery",
+    "event": "tasks_finished",
+    "to": [
+      "story.checking"
+    ]
+  },
+  {
+    "from": "story.needs_help",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.needs_help",
+    "event": "retry",
+    "to": [
+      "story.answered",
+      "story.checking",
+      "story.designing",
+      "story.in_delivery",
+      "story.question_open",
+      "story.sent_back",
+      "story.tasks_to_approve",
+      "story.to_accept"
+    ]
+  },
+  {
+    "from": "story.needs_help",
+    "event": "timed_out",
+    "to": [
+      "story.expired"
+    ]
+  },
+  {
+    "from": "story.paused",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.paused",
+    "event": "resume",
+    "to": [
+      "story.answered",
+      "story.checking",
+      "story.designing",
+      "story.in_delivery",
+      "story.question_open",
+      "story.sent_back",
+      "story.tasks_to_approve",
+      "story.to_accept"
+    ]
+  },
+  {
+    "from": "story.paused",
+    "event": "timed_out",
+    "to": [
+      "story.expired"
+    ]
+  },
+  {
+    "from": "story.question_open",
+    "event": "answer",
+    "to": [
+      "story.answered"
+    ]
+  },
+  {
+    "from": "story.question_open",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.question_open",
+    "event": "limit_reached",
+    "to": [
+      "story.needs_help"
+    ]
+  },
+  {
+    "from": "story.question_open",
+    "event": "stop",
+    "to": [
+      "story.paused"
+    ]
+  },
+  {
+    "from": "story.question_open",
+    "event": "timed_out",
+    "to": [
+      "story.expired"
+    ]
+  },
+  {
+    "from": "story.reopening",
+    "event": "answer",
+    "to": [
+      "story.reopening"
+    ]
+  },
+  {
+    "from": "story.reopening",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.reopening",
+    "event": "confirm",
+    "to": [
+      "story.designing",
+      "story.in_delivery",
+      "story.sent_back",
+      "story.tasks_to_approve"
+    ]
+  },
+  {
+    "from": "story.reopening",
+    "event": "timed_out",
+    "to": [
+      "story.expired"
+    ]
+  },
+  {
+    "from": "story.sent_back",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.sent_back",
+    "event": "limit_reached",
+    "to": [
+      "story.needs_help"
+    ]
+  },
+  {
+    "from": "story.sent_back",
+    "event": "plan_revised",
+    "to": [
+      "story.waiting"
+    ]
+  },
+  {
+    "from": "story.sent_back",
+    "event": "stop",
+    "to": [
+      "story.paused"
+    ]
+  },
+  {
+    "from": "story.tasks_to_approve",
+    "event": "approve",
+    "to": [
+      "story.in_delivery"
+    ]
+  },
+  {
+    "from": "story.tasks_to_approve",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.tasks_to_approve",
+    "event": "changes",
+    "to": [
+      "story.designing"
+    ]
+  },
+  {
+    "from": "story.tasks_to_approve",
+    "event": "limit_reached",
+    "to": [
+      "story.needs_help"
+    ]
+  },
+  {
+    "from": "story.tasks_to_approve",
+    "event": "reject",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.tasks_to_approve",
+    "event": "send_back",
+    "to": [
+      "story.sent_back"
+    ]
+  },
+  {
+    "from": "story.tasks_to_approve",
+    "event": "stop",
+    "to": [
+      "story.paused"
+    ]
+  },
+  {
+    "from": "story.tasks_to_approve",
+    "event": "timed_out",
+    "to": [
+      "story.expired"
+    ]
+  },
+  {
+    "from": "story.to_accept",
+    "event": "accept",
+    "to": [
+      "story.done"
+    ]
+  },
+  {
+    "from": "story.to_accept",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.to_accept",
+    "event": "changes",
+    "to": [
+      "story.designing",
+      "story.in_delivery"
+    ]
+  },
+  {
+    "from": "story.to_accept",
+    "event": "limit_reached",
+    "to": [
+      "story.needs_help"
+    ]
+  },
+  {
+    "from": "story.to_accept",
+    "event": "stop",
+    "to": [
+      "story.paused"
+    ]
+  },
+  {
+    "from": "story.to_accept",
+    "event": "timed_out",
+    "to": [
+      "story.expired"
+    ]
+  },
+  {
+    "from": "story.waiting",
+    "event": "cancel",
+    "to": [
+      "story.cancelled"
+    ]
+  },
+  {
+    "from": "story.waiting",
+    "event": "send_back",
+    "to": [
+      "story.sent_back"
+    ]
+  },
+  {
+    "from": "story.waiting",
+    "event": "start",
+    "to": [
+      "story.designing",
+      "story.in_delivery"
+    ]
+  },
+  {
+    "from": "task.answered",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.answered",
+    "event": "context_restored",
+    "to": [
+      "task.coding",
+      "task.fix_requested",
+      "task.updating_branch"
+    ]
+  },
+  {
+    "from": "task.answered",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.answered",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.answering",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.answering",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.answering",
+    "event": "reply_posted",
+    "to": [
+      "task.approved",
+      "task.awaiting_review"
+    ]
+  },
+  {
+    "from": "task.answering",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "ask",
+    "to": [
+      "task.answering"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "change_code",
+    "to": [
+      "task.fix_requested"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "code_pushed",
+    "to": [
+      "task.ci_running"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "conflict",
+    "to": [
+      "task.updating_branch"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "merged",
+    "to": [
+      "task.merged"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "pr_closed",
+    "to": [
+      "task.pr_closed"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.approved",
+    "event": "timed_out",
+    "to": [
+      "task.expired"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "ask",
+    "to": [
+      "task.answering"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "change_code",
+    "to": [
+      "task.fix_requested"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "code_pushed",
+    "to": [
+      "task.ci_running"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "conflict",
+    "to": [
+      "task.updating_branch"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "pr_approved",
+    "to": [
+      "task.approved"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "pr_closed",
+    "to": [
+      "task.pr_closed"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.awaiting_review",
+    "event": "timed_out",
+    "to": [
+      "task.expired"
+    ]
+  },
+  {
+    "from": "task.cancelled",
+    "event": "reopen",
+    "to": [
+      "task.reopening"
+    ]
+  },
+  {
+    "from": "task.checking",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.checking",
+    "event": "check_failed",
+    "to": [
+      "task.coding"
+    ]
+  },
+  {
+    "from": "task.checking",
+    "event": "check_passed",
+    "to": [
+      "task.ci_running"
+    ]
+  },
+  {
+    "from": "task.checking",
+    "event": "correction_check_failed",
+    "to": [
+      "task.correcting"
+    ]
+  },
+  {
+    "from": "task.checking",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.checking",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.ci_running",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.ci_running",
+    "event": "ci_failed",
+    "to": [
+      "task.coding"
+    ]
+  },
+  {
+    "from": "task.ci_running",
+    "event": "ci_passed",
+    "to": [
+      "task.awaiting_review"
+    ]
+  },
+  {
+    "from": "task.ci_running",
+    "event": "correction_check_failed",
+    "to": [
+      "task.correcting"
+    ]
+  },
+  {
+    "from": "task.ci_running",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.ci_running",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.coding",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.coding",
+    "event": "code_ready",
+    "to": [
+      "task.checking"
+    ]
+  },
+  {
+    "from": "task.coding",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.coding",
+    "event": "question_asked",
+    "to": [
+      "task.question_open"
+    ]
+  },
+  {
+    "from": "task.coding",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.correcting",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.correcting",
+    "event": "code_ready",
+    "to": [
+      "task.checking"
+    ]
+  },
+  {
+    "from": "task.correcting",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.correcting",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.expired",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.expired",
+    "event": "restart",
+    "to": [
+      "task.answered",
+      "task.answering",
+      "task.approved",
+      "task.awaiting_review",
+      "task.checking",
+      "task.ci_running",
+      "task.coding",
+      "task.correcting",
+      "task.fix_requested",
+      "task.held",
+      "task.needs_help",
+      "task.paused",
+      "task.pr_closed",
+      "task.question_open",
+      "task.queued",
+      "task.reopened_after_merge",
+      "task.reopening",
+      "task.updating_branch"
+    ]
+  },
+  {
+    "from": "task.fix_requested",
+    "event": "beyond_design",
+    "to": [
+      "task.held"
+    ]
+  },
+  {
+    "from": "task.fix_requested",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.fix_requested",
+    "event": "correction_clear",
+    "to": [
+      "task.correcting"
+    ]
+  },
+  {
+    "from": "task.fix_requested",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.fix_requested",
+    "event": "question_asked",
+    "to": [
+      "task.question_open"
+    ]
+  },
+  {
+    "from": "task.fix_requested",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.held",
+    "event": "approve",
+    "to": [
+      "task.queued"
+    ]
+  },
+  {
+    "from": "task.held",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.held",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.held",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.held",
+    "event": "timed_out",
+    "to": [
+      "task.expired"
+    ]
+  },
+  {
+    "from": "task.merged",
+    "event": "merge_reverted",
+    "to": [
+      "task.reopened_after_merge"
+    ]
+  },
+  {
+    "from": "task.needs_help",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.needs_help",
+    "event": "code_pushed",
+    "to": [
+      "task.ci_running"
+    ]
+  },
+  {
+    "from": "task.needs_help",
+    "event": "retry",
+    "to": [
+      "task.answered",
+      "task.answering",
+      "task.approved",
+      "task.awaiting_review",
+      "task.checking",
+      "task.ci_running",
+      "task.coding",
+      "task.correcting",
+      "task.fix_requested",
+      "task.held",
+      "task.pr_closed",
+      "task.question_open",
+      "task.queued",
+      "task.reopened_after_merge",
+      "task.updating_branch"
+    ]
+  },
+  {
+    "from": "task.needs_help",
+    "event": "timed_out",
+    "to": [
+      "task.expired"
+    ]
+  },
+  {
+    "from": "task.paused",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.paused",
+    "event": "resume",
+    "to": [
+      "task.answered",
+      "task.answering",
+      "task.approved",
+      "task.awaiting_review",
+      "task.checking",
+      "task.ci_running",
+      "task.coding",
+      "task.correcting",
+      "task.fix_requested",
+      "task.held",
+      "task.pr_closed",
+      "task.question_open",
+      "task.queued",
+      "task.reopened_after_merge",
+      "task.updating_branch"
+    ]
+  },
+  {
+    "from": "task.paused",
+    "event": "timed_out",
+    "to": [
+      "task.expired"
+    ]
+  },
+  {
+    "from": "task.pr_closed",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.pr_closed",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.pr_closed",
+    "event": "redesign",
+    "to": [
+      "task.held"
+    ]
+  },
+  {
+    "from": "task.pr_closed",
+    "event": "retry",
+    "to": [
+      "task.queued"
+    ]
+  },
+  {
+    "from": "task.pr_closed",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.pr_closed",
+    "event": "timed_out",
+    "to": [
+      "task.expired"
+    ]
+  },
+  {
+    "from": "task.question_open",
+    "event": "answer",
+    "to": [
+      "task.answered"
+    ]
+  },
+  {
+    "from": "task.question_open",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.question_open",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.question_open",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.question_open",
+    "event": "timed_out",
+    "to": [
+      "task.expired"
+    ]
+  },
+  {
+    "from": "task.queued",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.queued",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.queued",
+    "event": "sandbox_free",
+    "to": [
+      "task.coding"
+    ]
+  },
+  {
+    "from": "task.queued",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.reopened_after_merge",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.reopened_after_merge",
+    "event": "change_code",
+    "to": [
+      "task.queued"
+    ]
+  },
+  {
+    "from": "task.reopened_after_merge",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.reopened_after_merge",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  },
+  {
+    "from": "task.reopened_after_merge",
+    "event": "timed_out",
+    "to": [
+      "task.expired"
+    ]
+  },
+  {
+    "from": "task.reopening",
+    "event": "answer",
+    "to": [
+      "task.reopening"
+    ]
+  },
+  {
+    "from": "task.reopening",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.reopening",
+    "event": "confirm",
+    "to": [
+      "task.held",
+      "task.queued"
+    ]
+  },
+  {
+    "from": "task.reopening",
+    "event": "timed_out",
+    "to": [
+      "task.expired"
+    ]
+  },
+  {
+    "from": "task.updating_branch",
+    "event": "cancel",
+    "to": [
+      "task.cancelled"
+    ]
+  },
+  {
+    "from": "task.updating_branch",
+    "event": "conflict_resolved",
+    "to": [
+      "task.ci_running"
+    ]
+  },
+  {
+    "from": "task.updating_branch",
+    "event": "limit_reached",
+    "to": [
+      "task.needs_help"
+    ]
+  },
+  {
+    "from": "task.updating_branch",
+    "event": "question_asked",
+    "to": [
+      "task.question_open"
+    ]
+  },
+  {
+    "from": "task.updating_branch",
+    "event": "stop",
+    "to": [
+      "task.paused"
+    ]
+  }
+]

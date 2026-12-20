@@ -1,0 +1,304 @@
+{
+  "$defs": {
+    "Command": {
+      "additionalProperties": false,
+      "properties": {
+        "verb": {
+          "$ref": "#/$defs/Verb"
+        },
+        "tasks": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Tasks",
+          "type": "array"
+        },
+        "text": {
+          "default": "",
+          "maxLength": 10000,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verb"
+      ],
+      "title": "Command",
+      "type": "object"
+    },
+    "Event": {
+      "description": "What can happen to an item. People cause some; agents, checks and timers the rest.",
+      "enum": [
+        "start",
+        "approve",
+        "changes",
+        "reject",
+        "send_back",
+        "answer",
+        "ask",
+        "change_code",
+        "accept",
+        "stop",
+        "resume",
+        "retry",
+        "restart",
+        "redesign",
+        "cancel",
+        "reopen",
+        "confirm",
+        "merged",
+        "pr_approved",
+        "pr_closed",
+        "code_pushed",
+        "merge_reverted",
+        "plan_ready",
+        "design_ready",
+        "question_asked",
+        "context_restored",
+        "sandbox_free",
+        "code_ready",
+        "check_passed",
+        "check_failed",
+        "ci_passed",
+        "ci_failed",
+        "correction_clear",
+        "correction_check_failed",
+        "beyond_design",
+        "reply_posted",
+        "conflict",
+        "conflict_resolved",
+        "tasks_finished",
+        "stories_finished",
+        "story_sent_back",
+        "plan_revised",
+        "limit_reached",
+        "timed_out"
+      ],
+      "title": "Event",
+      "type": "string"
+    },
+    "ItemKind": {
+      "enum": [
+        "epic",
+        "story",
+        "task"
+      ],
+      "title": "ItemKind",
+      "type": "string"
+    },
+    "ItemRef": {
+      "additionalProperties": false,
+      "description": "One ticket, and the team and repository it belongs to.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "team": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Team",
+          "type": "string"
+        },
+        "repo": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Repo",
+          "type": "string"
+        },
+        "jira_key": {
+          "pattern": "^[A-Z][A-Z0-9_]{1,30}-[1-9][0-9]{0,9}$",
+          "title": "Jira Key",
+          "type": "string"
+        },
+        "parent_key": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{1,30}-[1-9][0-9]{0,9}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Key"
+        },
+        "pull_request": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pull Request"
+        }
+      },
+      "required": [
+        "kind",
+        "team",
+        "repo",
+        "jira_key"
+      ],
+      "title": "ItemRef",
+      "type": "object"
+    },
+    "ParseProblem": {
+      "enum": [
+        "not_a_command",
+        "empty",
+        "bad_task_list",
+        "reason_required",
+        "wrong_way_to_start"
+      ],
+      "title": "ParseProblem",
+      "type": "string"
+    },
+    "Source": {
+      "enum": [
+        "jira",
+        "github",
+        "teams",
+        "system"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "Verb": {
+      "enum": [
+        "start",
+        "approve",
+        "changes",
+        "reject",
+        "send_back",
+        "answer",
+        "accept",
+        "stop",
+        "resume",
+        "retry",
+        "restart",
+        "redesign",
+        "cancel",
+        "reopen",
+        "confirm",
+        "status",
+        "message"
+      ],
+      "title": "Verb",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What the gateway hands to the workflow, whichever system it came from.",
+  "properties": {
+    "delivery_id": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Delivery Id",
+      "type": "string"
+    },
+    "correlation_id": {
+      "format": "uuid",
+      "title": "Correlation Id",
+      "type": "string"
+    },
+    "item": {
+      "$ref": "#/$defs/ItemRef"
+    },
+    "event": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Event"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "command": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Command"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "problem": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ParseProblem"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "source_message_id": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Message Id"
+    },
+    "actor_account_id": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Actor Account Id"
+    },
+    "order_changed": {
+      "default": false,
+      "title": "Order Changed",
+      "type": "boolean"
+    },
+    "moved_from": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Moved From"
+    }
+  },
+  "required": [
+    "delivery_id",
+    "correlation_id",
+    "item",
+    "source"
+  ],
+  "title": "Signal",
+  "type": "object"
+}

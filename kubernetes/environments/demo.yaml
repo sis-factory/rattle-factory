@@ -1,0 +1,28 @@
+# The fake Jira and GitHub, with made-up people. Every environment uses them until the real ones are
+# connected.
+fakeJira: true
+jira:
+  url: http://fake-jira:8080
+  serviceAccountId: factory-service-account
+atlassian:
+  signInUrl: http://localhost:8091
+  authUrl: http://fake-jira:8080
+  apiUrl: http://fake-jira:8080
+  cloudId: fake-cloud
+  clientId: fake-app
+# All of these are the usual values; kubernetes/chart/values.yaml explains them.
+teams:
+  demo: {epics_into_features: false, stories_into_tasks: true, max_cost_high: 5, max_cost_cheap: 1}
+github:
+  url: http://fake-github:8080
+projects:
+  DEMO: {team: demo, repo: demo/demo-shop}
+# Made-up people for the fake Jira.
+people:
+  - user: {entra_id: 00000000-0000-4000-8000-000000000001, display_name: Ann (architect), jira_account_id: ann}
+    roles: {demo: [architect]}
+    read: [demo/demo-shop]
+    write: [demo/demo-shop]
+  - user: {entra_id: 00000000-0000-4000-8000-000000000002, display_name: Olu (product owner), jira_account_id: olu}
+    roles: {demo: [product_owner]}
+    read: [demo/demo-shop]

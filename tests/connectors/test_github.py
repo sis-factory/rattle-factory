@@ -1,0 +1,64 @@
+import httpx
+import pytest
+
+from apps.fake_github import FakeGitHub
+from connectors.github import GitHub
+from decisions.order import CHECK
+
+REPO = "acme/shop"
+
+
+@pytest.fixture
+async def github():
+    gone = httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: httpx.Response(202)), base_url="http://hook"
+    )
+    fake = FakeGitHub(gone, "s")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(fake.app), base_url="http://github"
+    ) as http:
+        yield fake, GitHub(http)
+
+
+async def test_branches(github):
+    fake, code = github
+    await code.ensure_branch(REPO, "feature/PAY-1", "main")
+    branches = fake.repo(REPO)["branches"]
+    assert branches["feature/PAY-1"] == branches["main"]
+    branches["feature/PAY-1"] = "1" * 40  # work that is there is never reset
+    await code.ensure_branch(REPO, "feature/PAY-1", "main")
+    assert branches["feature/PAY-1"] == "1" * 40
+    with pytest.raises(RuntimeError, match="no branch gone"):
+        await code.ensure_branch(REPO, "story/PAY-2", "gone")
+
+
+async def test_pull_requests_and_checks(github):
+    fake, code = github
+    fake.repo(REPO)["branches"] |= {f"b{n}": "0" * 40 for n in range(101)}
+    for n in range(101):
+        fake.pull(REPO, f"b{n}", "main")
+    pulls = await code.open_pulls(REPO)
+    assert len(pulls) == 101
+    fake.repo(REPO)["pulls"][0]["head"]["repo"] = {"full_name": "stranger/shop"}
+    assert (await code.open_pulls(REPO))[0].head == "fork:b0"
+
+    sha = pulls[1].sha
+    for ok, why in ((False, "wait"), (False, "wait"), (True, "x" * 200), (True, "x" * 200)):
+        await code.set_check(REPO, sha, ok, why)
+    assert [s["state"] for s in fake.repo(REPO)["statuses"][sha]] == ["failure", "success"]
+
+
+async def test_merging_needs_the_check(github):
+    fake, code = github
+    await code.protect(REPO)
+    await code.protect(REPO)
+    assert len(fake.repo(REPO)["rulesets"]) == 1
+    await code.ensure_branch(REPO, "story/PAY-2", "main")
+    pull = fake.pull(REPO, "story/PAY-2", "main")
+    with pytest.raises(Exception, match=CHECK):
+        fake.merge(REPO, 1)
+    assert not await code.was_merged(REPO, "story/PAY-2")
+    await code.set_check(REPO, pull["head"]["sha"], True, "ok")
+    fake.merge(REPO, 1)
+    assert await code.was_merged(REPO, "story/PAY-2")
+    assert not await code.was_merged(REPO, "story/PAY-3")

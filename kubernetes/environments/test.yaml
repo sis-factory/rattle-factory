@@ -1,0 +1,2 @@
+# Settings come from OpenBao. Change one with: ./cluster set test <NAME>
+openbao: {settings: true}
