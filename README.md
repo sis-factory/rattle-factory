@@ -36,8 +36,23 @@ The full plan is in [docs/plan.md](docs/plan.md).
 
 ## Not built yet
 
-Coding, opening pull requests, onboarding, Teams, the 3D view and the Promote screen. Rattle is parked: its compiler needs an x86-64 Linux machine, so Python decides
-alone.
+Coding, opening pull requests, onboarding, Teams, the 3D view and the Promote screen.
+
+## Rattle
+
+Rattle, a language whose compiler checks proofs, becomes the factory's main language, one part at a
+time. Its makers call it an unmaintained research preview that isn't for production; that risk is
+accepted. A Python part stays until its Rattle version passes the same tests. The browser UI stays in
+TypeScript, and Postgres, OpenBao, Kubernetes and Podman stay. The order is in `docs/plan.md`.
+
+So far only `rattle/permissions` exists: `decisions/permissions.py` written again and proven. Its
+answers matched Python's in all 18,063,360 compared cases. It is **not connected yet**: Python still
+decides alone.
+
+- The rules in readable form are in `rattle/permissions/specs/Lib.antt`.
+- Not proven: printing the table of answers, and turning Python's values into Rattle's.
+- After a change to `decisions/permissions.py`, or to the roles, states or events it uses, change the
+  Rattle version too, prove it again and rerun `rattle/compare_with_python.py`.
 
 ## Run it
 
@@ -128,5 +143,6 @@ Every folder may use `contracts/` and `decisions/`. Only `apps/` connects the ot
 - `orchestrator/` the Temporal workflow and the log
 - `connectors/` Jira, GitHub, the Claude agents, and the stand-ins for Entra and the agents
 - `apps/` the programs that run
+- `rattle/` the permission rules in Rattle, proven but not connected
 - `kubernetes/` the Helm chart and settings for each environment
 - `tests/` one folder for each of the above

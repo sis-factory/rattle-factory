@@ -1,7 +1,7 @@
 # Software factory: Jira-driven, Entra-governed, sandboxed
 
 ## Decisions I need from you
-1. **Rattle build machine.** Decided: Rattle wherever it can do the job, other languages for the rest (see "What is written in Rattle"). Building its compiler takes 4–6 hours on x86-64 Linux with 32 GB; this Mac is ARM with 24 GB. **Do you have such a machine, or may I plan for a rented one?**
+1. **Rattle build machine.** Solved: it runs on this Mac, in its own Podman machine, with a prebuilt compiler. Podman runs one machine at a time, so using it means pausing the factory.
 2. **Jira and code host.** Decided: Jira Cloud and GitHub.
 3. **"Ledge".** I have no record of that discussion. I read it as an image registry holding each repo's sandbox image. Right?
 4. **Third role.** Your two agents plan, but something must write the code. I'd add a coding runner inside the sandbox, not a third planning agent. OK?
@@ -12,13 +12,22 @@
 - **How does Jira reach Temporal?** Jira webhook → our gateway → Temporal signal. The gateway checks the signature, drops duplicates, checks permission, then starts or wakes the workflow. Nothing polls Jira.
 - **Is LiteLLM the right control plane?** Not for all connections. It is mainly a model gateway, and had critical security holes in 2026. I'd use agentgateway for model and tool traffic. Sandboxes have no network at all.
 
-## What is written in Rattle
-- **All pure decision logic:** permission decisions, `@ai` command parsing, which tasks may run, which step comes next, whether a task can still restart, and which PRs or commits an onboarding scan includes.
-- It runs as one small program that takes a request and returns an answer, with no network access or secrets.
-- **Python does the rest for now:** HTTP, TLS, JSON, Pydantic, Temporal, agents and connectors. I found no Rattle libraries for these. Signature checks also stay on a vetted crypto library.
-- **TypeScript** for the browser UI, which Rattle can't target.
-- **Safety net:** Rattle's README warns against production use, so Python makes the same decisions. If the two disagree, or Rattle is down, the action is refused and logged.
-- **Removing Python later:** parts move over one at a time as Rattle gains support. It is unmaintained today, so this is an option, not a promise.
+## Moving to Rattle
+- **Agreed on 20 December 2026:** Rattle becomes the main language, and all the Python may be rewritten. It is an unmaintained research preview that its makers advise against for production; that risk is accepted.
+- **One part at a time.** The factory works after every step. Python stays until the Rattle version of a part passes the same tests; removing it needs your OK.
+- **Stays as it is:** the browser UI in TypeScript (Rattle can't run in a browser), Postgres, OpenBao, Kubernetes and Podman.
+- **"Proven"** means a full build with no proofs skipped and no added axioms, and a deliberate bug that the proof refuses. Proofs cover our own code, not what Jira, GitHub, Claude or Postgres do. No C code, because then no proof covers the finished program.
+
+Order of work:
+0. The smallest coding version, in Python, with its decisions in `decisions/` as pure functions. No large new Python features after that without asking.
+1. Run a Rattle program inside the factory's cluster. Rattle only makes x86-64 programs and this Mac's cluster is ARM, so this may not work.
+2. Connect permissions: an action needs a yes from both Python and Rattle. It is refused if they disagree or Rattle is down.
+3. Port the other rules: moves and the state diagram, cost limit, `order.py`, `reopening.py`, `commands.py` and the coding decisions. Each is proven and compared with Python, and then Rattle decides alone.
+4. The basics in Rattle: JSON, HTTP and Postgres access. The community project rattle-web is reviewed before any of it is used.
+5. The gateway, then the Jira, GitHub and Claude connectors, then `security/`.
+6. The orchestrator last. Temporal has no known Rattle library, so first a proposal to replace it, such as a small durable job queue in Postgres.
+
+TLS and cryptography are never our own code. How signature checks are done is still to be proposed.
 
 ## State tree (for your approval)
 Drawn as a diagram: https://claude.ai/artifact/Ekc3T1vpJMA5pbdRWvuFwh
@@ -318,7 +327,7 @@ class StateChange(BaseModel, frozen=True):
 - Helm, Argo CD, k3s and OpenTofu for deployment (see "Environments and promotion").
 
 ## Folders
-- `contracts/` `decisions/` (Rattle) `gateway/` `security/` `orchestrator/` `agents/` `sandbox/` `registry/` `connectors/` `openbao/` `frontend/` `kubernetes/` `evals/`, and `tests/<same name>/`.
+- `contracts/` `decisions/` `rattle/` `gateway/` `security/` `orchestrator/` `agents/` `sandbox/` `registry/` `connectors/` `openbao/` `frontend/` `kubernetes/` `evals/`, and `tests/<same name>/`.
 - `contracts/` holds the Pydantic models, including `StateChange` above. Every action is logged with it.
 
 ## Keeping it loosely coupled
@@ -362,5 +371,5 @@ class StateChange(BaseModel, frozen=True):
 2. The approved state tree, both agents, approvals, partial task approval, 30-day restart.
 3. Onboarding scan, image build, sandboxed fix through to a PR. I'll test gVisor on this Mac early, as it's unproven here.
 4. 3D frontend, two-way Teams bot, test and staging with the Promote screen, evals.
-5. Rattle is parked: there is no machine for its compiler. Python decides alone. The shared examples stay, so it can join later.
+5. The move to Rattle runs alongside, in the order under "Moving to Rattle". It comes before large new Python features.
 6. Your real Entra, Jira, GitHub and Teams. Until you provide access, these run against local fakes, and I'll say so.
