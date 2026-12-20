@@ -1,0 +1,188 @@
+//! Who may do what: the Rattle version of decisions/permissions.py.
+//! What is proved is in the `ensures` lines of `decide`, in the words of specs/Lib.antt.
+#![targets("x86_64-linux")]
+
+#[derive(Clone, Copy)]
+pub enum Kind { Epic, Story, Task }
+
+/// The only differences between states that permissions depend on.
+#[derive(Clone, Copy)]
+pub enum Stage { Reopening, ToAccept, OtherStage }
+
+/// `FactoryEvent` is every event that no person may cause.
+#[derive(Clone, Copy)]
+pub enum Event {
+    NoEvent, Start, Approve, Changes, Reject, SendBack, Answer, Ask, ChangeCode, Accept, Stop,
+    Resume, Retry, Restart, Redesign, Cancel, Reopen, Confirm, StorySentBack, FactoryEvent,
+}
+
+#[derive(Clone, Copy)]
+pub enum Needed { Anyone, Architects, Owners, Leads, Nobody }
+
+#[derive(Clone, Copy)]
+pub enum Reason {
+    Allowed, AccountNotLinked, AccountDisabled, MissingRole, JiraNotLinked, NoTicketAccess,
+    NoRepoAccess, ServiceAccountDenied,
+}
+
+#[derive(Clone, Copy)]
+pub struct Facts {
+    linked: bool,
+    enabled: bool,
+    developer: bool,
+    architect: bool,
+    product_owner: bool,
+    admin: bool,
+    jira_linked: bool,
+    can_edit_ticket: bool,
+    can_touch_related: bool,
+    can_read_repo: bool,
+    can_write_repo: bool,
+    service_account_can_edit_ticket: bool,
+}
+
+#[total]
+fn approver(kind: Kind, stage: Stage) -> Needed
+    ensures { result ≡ specs.approver kind stage }
+{
+    match kind {
+        Kind::Epic => Needed::Owners,
+        Kind::Story => match stage {
+            Stage::ToAccept => Needed::Owners,
+            Stage::Reopening => Needed::Architects,
+            Stage::OtherStage => Needed::Architects,
+        },
+        Kind::Task => Needed::Architects,
+    }
+}
+
+#[total]
+fn needed(kind: Kind, stage: Stage, event: Event) -> Needed
+    ensures { result ≡ specs.needed kind stage event }
+{
+    match event {
+        Event::Answer => match stage {
+            Stage::Reopening => approver(kind, stage),
+            Stage::ToAccept => Needed::Anyone,
+            Stage::OtherStage => Needed::Anyone,
+        },
+        Event::NoEvent | Event::Stop | Event::Ask | Event::ChangeCode => Needed::Anyone,
+        Event::Start => match kind {
+            Kind::Epic => Needed::Leads,
+            Kind::Story => Needed::Architects,
+            Kind::Task => Needed::Architects,
+        },
+        Event::Approve | Event::Changes | Event::Reject | Event::Accept | Event::Reopen
+        | Event::Confirm => approver(kind, stage),
+        Event::StorySentBack | Event::SendBack | Event::Resume | Event::Retry | Event::Restart
+        | Event::Cancel => Needed::Leads,
+        Event::Redesign => Needed::Architects,
+        Event::FactoryEvent => Needed::Nobody,
+    }
+}
+
+#[total]
+fn holds(facts: Facts, needed: Needed) -> bool
+    ensures { result ≡ specs.holds facts needed }
+{
+    match needed {
+        Needed::Anyone => facts.developer || facts.architect || facts.product_owner || facts.admin,
+        Needed::Architects => facts.architect || facts.admin,
+        Needed::Owners => facts.product_owner || facts.admin,
+        Needed::Leads => facts.architect || facts.product_owner || facts.admin,
+        Needed::Nobody => false,
+    }
+}
+
+#[total]
+fn writes(kind: Kind, event: Event, direct: bool) -> bool
+    ensures { result ≡ specs.writes kind event direct }
+{
+    match event {
+        Event::ChangeCode => true,
+        Event::Approve => match kind { Kind::Story => true, Kind::Epic => false, Kind::Task => false },
+        Event::Start | Event::Confirm => match kind {
+            Kind::Story => direct,
+            Kind::Epic => false,
+            Kind::Task => false,
+        },
+        _ => false,
+    }
+}
+
+#[total]
+pub fn decide(facts: Facts, kind: Kind, stage: Stage, event: Event, direct: bool) -> Reason
+    ensures role { result ≡ types.Allowed → specs.holds facts (specs.needed kind stage event) ≡ true }
+    ensures factory { event ≡ types.FactoryEvent → result ≢ types.Allowed }
+    ensures account { result ≡ types.Allowed → (facts.linked ≡ true) × (facts.enabled ≡ true) }
+    ensures access { result ≡ types.Allowed → specs.has_access facts ≡ true }
+    ensures code { result ≡ types.Allowed → specs.writes kind event direct ≡ true → facts.can_write_repo ≡ true }
+{
+    if !facts.linked { return Reason::AccountNotLinked; }
+    if !facts.enabled { return Reason::AccountDisabled; }
+    if !holds(facts, needed(kind, stage, event)) { return Reason::MissingRole; }
+    if !facts.jira_linked { return Reason::JiraNotLinked; }
+    if !facts.can_edit_ticket { return Reason::NoTicketAccess; }
+    if !facts.can_touch_related { return Reason::NoTicketAccess; }
+    if !facts.can_read_repo { return Reason::NoRepoAccess; }
+    if writes(kind, event, direct) {
+        if !facts.can_write_repo { return Reason::NoRepoAccess; }
+    }
+    if !facts.service_account_can_edit_ticket { return Reason::ServiceAccountDenied; }
+    Reason::Allowed
+}
+
+fn digit(reason: Reason) -> char {
+    match reason {
+        Reason::Allowed => '0',
+        Reason::AccountNotLinked => '1',
+        Reason::AccountDisabled => '2',
+        Reason::MissingRole => '3',
+        Reason::JiraNotLinked => '4',
+        Reason::NoTicketAccess => '5',
+        Reason::NoRepoAccess => '6',
+        Reason::ServiceAccountDenied => '7',
+    }
+}
+
+fn facts_from(n: u32) -> Facts {
+    Facts {
+        linked: n % 2 == 1,
+        enabled: n / 2 % 2 == 1,
+        developer: n / 4 % 2 == 1,
+        architect: n / 8 % 2 == 1,
+        product_owner: n / 16 % 2 == 1,
+        admin: n / 32 % 2 == 1,
+        jira_linked: n / 64 % 2 == 1,
+        can_edit_ticket: n / 128 % 2 == 1,
+        can_touch_related: n / 256 % 2 == 1,
+        can_read_repo: n / 512 % 2 == 1,
+        can_write_repo: n / 1024 % 2 == 1,
+        service_account_can_edit_ticket: n / 2048 % 2 == 1,
+    }
+}
+
+/// Prints the answer to every possible question, one line for each kind, stage, event and
+/// `direct`, so that Python's answers can be compared with all of them.
+#[unconfined]
+fn main() {
+    for kind in [Kind::Epic, Kind::Story, Kind::Task] {
+        for stage in [Stage::Reopening, Stage::ToAccept, Stage::OtherStage] {
+            for event in [
+                Event::NoEvent, Event::Start, Event::Approve, Event::Changes, Event::Reject,
+                Event::SendBack, Event::Answer, Event::Ask, Event::ChangeCode, Event::Accept,
+                Event::Stop, Event::Resume, Event::Retry, Event::Restart, Event::Redesign,
+                Event::Cancel, Event::Reopen, Event::Confirm, Event::StorySentBack,
+                Event::FactoryEvent,
+            ] {
+                for direct in [false, true] {
+                    let mut line = String::new();
+                    for n in 0..4096u32 {
+                        line.push(digit(decide(facts_from(n), kind, stage, event, direct)));
+                    }
+                    println!("{line}");
+                }
+            }
+        }
+    }
+}

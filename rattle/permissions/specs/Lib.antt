@@ -1,0 +1,61 @@
+-- The rules, written as plain tables. Read these to check that they say what you want.
+from RattleGenerated.Prelude use Bool, true, false, ◌&&◌, ◌||◌
+from Rattle.permissions.types use
+    Kind, Epic, Story, Task, Stage, Reopening, ToAccept, OtherStage, Facts,
+    Event, NoEvent, Start, Approve, Changes, Reject, SendBack, Answer, Ask, ChangeCode, Accept, Stop,
+    Resume, Retry, Restart, Redesign, Cancel, Reopen, Confirm, StorySentBack, FactoryEvent,
+    Needed, Anyone, Architects, Owners, Leads, Nobody
+
+-- Who approves: product owners for epics and for accepting a story, otherwise architects.
+abbrev pub approver : Kind → Stage → Needed
+approver Epic _ = Owners
+approver Story ToAccept = Owners
+approver Story Reopening = Architects
+approver Story OtherStage = Architects
+approver Task _ = Architects
+
+abbrev pub needed : Kind → Stage → Event → Needed
+needed _ _ NoEvent = Anyone
+needed _ _ Stop = Anyone
+needed _ _ Ask = Anyone
+needed _ _ ChangeCode = Anyone
+needed kind Reopening Answer = approver kind Reopening
+needed _ ToAccept Answer = Anyone
+needed _ OtherStage Answer = Anyone
+needed Epic _ Start = Leads
+needed Story _ Start = Architects
+needed Task _ Start = Architects
+needed kind stage Approve = approver kind stage
+needed kind stage Changes = approver kind stage
+needed kind stage Reject = approver kind stage
+needed kind stage Accept = approver kind stage
+needed kind stage Reopen = approver kind stage
+needed kind stage Confirm = approver kind stage
+needed _ _ StorySentBack = Leads
+needed _ _ SendBack = Leads
+needed _ _ Resume = Leads
+needed _ _ Retry = Leads
+needed _ _ Restart = Leads
+needed _ _ Cancel = Leads
+needed _ _ Redesign = Architects
+needed _ _ FactoryEvent = Nobody
+
+-- An admin counts as any role, but not for what nobody may do.
+abbrev pub holds : Facts → Needed → Bool
+holds facts Anyone = facts.developer || facts.architect || facts.product_owner || facts.admin
+holds facts Architects = facts.architect || facts.admin
+holds facts Owners = facts.product_owner || facts.admin
+holds facts Leads = facts.architect || facts.product_owner || facts.admin
+holds _ Nobody = false
+
+abbrev pub has_access : Facts → Bool
+has_access facts = facts.jira_linked && facts.can_edit_ticket && facts.can_touch_related
+    && facts.can_read_repo && facts.service_account_can_edit_ticket
+
+-- What changes code, and so needs write access to the repository.
+abbrev pub writes : Kind → Event → Bool → Bool
+writes _ ChangeCode _ = true
+writes Story Approve _ = true
+writes Story Start direct = direct
+writes Story Confirm direct = direct
+writes _ _ _ = false
