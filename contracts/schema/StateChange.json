@@ -214,7 +214,8 @@
         "no_repo_access",
         "service_account_denied",
         "move_not_allowed",
-        "deciders_disagree"
+        "deciders_disagree",
+        "decider_silent"
       ],
       "title": "Reason",
       "type": "string"

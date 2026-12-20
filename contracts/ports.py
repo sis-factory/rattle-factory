@@ -7,6 +7,7 @@ from typing import Protocol
 from uuid import UUID
 
 from contracts.models import (
+    AccessFacts,
     AgentTurn,
     CodeChange,
     CodeRequest,
@@ -20,6 +21,7 @@ from contracts.models import (
     PlanRequest,
     PullRequest,
     Ran,
+    Reason,
     ReopenRequest,
     ReopenReview,
     Signal,
@@ -29,6 +31,7 @@ from contracts.models import (
     UserRef,
     WorkRules,
 )
+from contracts.states import Event, State
 
 
 class AgentFailed(Exception):
@@ -53,6 +56,14 @@ class TicketSource(Protocol):
     async def set_blockers(self, key: str, wanted: set[str], among: set[str]) -> None: ...
     async def is_done(self, key: str) -> bool: ...
     async def move_back(self, key: str, status: str) -> bool: ...
+
+
+class PermissionRules(Protocol):
+    """The second permission check. ``None`` means no answer, and then nothing is allowed."""
+
+    async def decide(
+        self, facts: AccessFacts, state: State, event: Event | None, *, direct: bool
+    ) -> Reason | None: ...
 
 
 class CodeHost(Protocol):

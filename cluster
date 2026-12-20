@@ -32,13 +32,17 @@ code=(apps connectors contracts decisions gateway orchestrator security)
 images=(docker.io/library/postgres:18.7-bookworm docker.io/temporalio/auto-setup:1.29.7
         docker.io/temporalio/ui:2.61.0 docker.io/library/busybox:1.37
         docker.io/openbao/openbao:2.7.4)
+# The wall around sandboxes: gVisor, a second kernel between a sandbox and this computer's own.
+gvisor=20261214
+gvisor_aarch64=0afc778f8fb97022db7de6f8cabff82c2d9e588b3630126634f2b2e0c3f3e97dc76994ee015fad0a3d611386ea445e9fdb4d84dafca63528c29abbd1fcb6f09d
+gvisor_x86_64=d35b77097cb495e00b506532a66fd0459563cf20aee32df660eed4c51da48f4f39af2551b30cdca0d4e68c51c421ea78a92da22d6e6d4655d756887df9298181
 say() { printf '\n== %s\n' "$*"; }
 in_factory() { kubectl -n factory "$@"; }
 exists() { podman container exists "$node" 2>/dev/null; }
 
 check_tools() {
   local tool missing=""
-  for tool in podman kind kubectl helm openssl; do
+  for tool in podman kind kubectl helm openssl curl bzip2; do
     command -v "$tool" >/dev/null || missing+=" $tool"
   done
   [ -z "$missing" ] || { echo "Please install:$missing   (see README.md)"; exit 1; }
@@ -79,6 +83,47 @@ nodes:
     run=(systemd-run --scope --user -p Delegate=yes)  # without root, Kubernetes needs this
   fi
   printf '%s\n' "$config" | ${run[@]+"${run[@]}"} kind create cluster --name "$name" --wait 120s --config -
+}
+
+wait_for_kubernetes() { until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 1; done; }
+
+protect_node() {
+  # gVisor doesn't count processes, so the limit has to come from outside.
+  podman exec "$node" sh -c 'grep -q "^podPidsLimit:" /var/lib/kubelet/config.yaml || {
+    echo "podPidsLimit: 1024" >> /var/lib/kubelet/config.yaml; systemctl restart kubelet; }'
+  if ! podman exec "$node" test -e "/usr/local/bin/gvisor-$gvisor"; then
+    local arch sum file part folder=".cluster/gvisor-$gvisor"
+    arch="$(podman exec "$node" uname -m)" sum="gvisor_$(podman exec "$node" uname -m)"
+    [ -n "${!sum:-}" ] || { echo "gVisor doesn't support this processor: $arch"; exit 1; }
+    file="$folder-$arch.tar.bz2"
+    [ -e "$file" ] || curl -fsSL -o "$file" \
+      "https://storage.googleapis.com/gvisor/releases/release/$gvisor/$arch/gvisor.tar.bz2"
+    if [ "$(openssl dgst -sha512 -r "$file" | cut -d' ' -f1)" != "${!sum}" ]; then
+      rm -f "$file"; echo "FAILED: the gVisor download isn't the expected file"; exit 1
+    fi
+    rm -rf "$folder"; mkdir -p "$folder"; tar xjf "$file" -C "$folder"
+    for part in runsc containerd-shim-runsc-v1 gvisor-bin; do podman cp "$folder/$part" "$node:/usr/local/bin/"; done
+    rm -rf "$folder"
+    podman exec "$node" sh -c 'cd /usr/local/bin &&
+      chown -R root:root runsc containerd-shim-runsc-v1 gvisor-bin && touch "gvisor-$1"' sh "$gvisor"
+  fi
+  # Sandboxes get no network at all. A network policy alone isn't enough: it starts to work up to half
+  # a second after the sandbox does.
+  podman exec -i "$node" sh -s <<'EOT'
+config=/etc/containerd/config.toml key=io.containerd.grpc.v1.cri
+if grep -q "^version = 3" $config; then key=io.containerd.cri.v1.runtime; fi
+runtime="plugins.\"$key\".containerd.runtimes.runsc"
+printf '[runsc_config]\n  network = "none"\n' > /etc/containerd/runsc.toml
+grep -q "runtimes.runsc]" $config ||
+  printf '\n[%s]\n  runtime_type = "io.containerd.runsc.v1"\n' "$runtime" >> $config
+grep -q "runtimes.runsc.options]" $config || {
+  printf '\n[%s.options]\n  TypeUrl = "io.containerd.runsc.v1.options"\n  ConfigPath = "/etc/containerd/runsc.toml"\n' \
+    "$runtime" >> $config
+  systemctl restart containerd; }
+EOT
+  wait_for_kubernetes
+  printf 'apiVersion: node.k8s.io/v1\nkind: RuntimeClass\nmetadata: {name: gvisor}\nhandler: runsc\n' |
+    kubectl apply -f - >/dev/null
 }
 
 stop_node() {
@@ -199,7 +244,8 @@ up() {
   say "Cluster"
   if exists; then podman start "$node" >/dev/null; else create_cluster; fi
   kind export kubeconfig --name "$name" >/dev/null 2>&1
-  until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 1; done
+  wait_for_kubernetes
+  protect_node
   if [ -n "$reload" ] && ! podman exec "$node" test -d /src/apps; then
     echo "Hot reload is off: this cluster was made before it existed. To turn it on, recreate the"
     echo "cluster: ./cluster down local --delete   and then   ./cluster up local"
@@ -218,7 +264,7 @@ up() {
   local version=""
   if [ "$env" = local ]; then version="$(settings_from_env_file)"; fi
   helm upgrade --install factory kubernetes/chart -n factory -f kubernetes/environments/demo.yaml \
-    -f "kubernetes/environments/$env.yaml" --set image="$tag" --set sandboxImage="$box" --set-string settingsVersion="$version" \
+    -f "kubernetes/environments/$env.yaml" --set image="$tag" --set sandboxImage="$box" --set sandboxRuntime=gvisor --set-string settingsVersion="$version" \
     --set reload="$([ -n "$reload" ] && echo true || echo false)" >/dev/null
   openbao_rules
   local part
@@ -261,6 +307,8 @@ check() {
   echo "  no credentials, read-only system"
   in_factory rollout status deploy/worker --timeout=120s >/dev/null
   in_factory exec deploy/worker -- env TARGETS="$ips" python -m apps.sandbox_check
+  say "Permission rules"
+  in_factory exec deploy/worker -- python -m apps.permission_check
   say "A ticket through the factory"
   in_factory exec deploy/worker -- env SHOW="${SHOW:-}" python -m apps.smoke
 }

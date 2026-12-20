@@ -34,12 +34,14 @@ from contracts.models import (
     Level,
     Project,
     Ran,
+    Reason,
     Signal,
     UserRef,
     WorkRules,
 )
 from contracts.ports import AgentFailed
 from contracts.states import Event
+from decisions.permissions import decide
 from gateway.app import Dispatcher, create_app
 from gateway.catch_up import keep_up
 from gateway.inbox import MemoryInbox
@@ -122,11 +124,23 @@ class Sandbox:
         return self.next.pop(0) if self.next else Ran(ok=True, output="1 passed")
 
 
+class SecondCheck:
+    """Answers as the Rattle program does, or as a test wants."""
+
+    def __init__(self):
+        self.says = []
+
+    async def decide(self, facts, state, event, *, direct):
+        usual = decide(facts, state, event, direct=direct).reason
+        return self.says[0] if self.says else usual
+
+
 class Factory:
     def __init__(self, env):
         self.env, self.inbox, self.events = env, MemoryInbox(), MemoryEventStore()
         self.planner, self.memory = SlowPlanner(), InProcessMemory()
         self.coder, self.sandbox = Coder(), Sandbox()
+        self.second = SecondCheck()
         self.projects = dict(PROJECTS)
         self.people = [
             person("ann", "architect"),
@@ -174,6 +188,7 @@ class Factory:
                     code=code,
                     coder=self.coder,
                     sandbox=self.sandbox,
+                    rules=self.second,
                     memory=self.memory,
                     projects=self.projects,
                     spending=MemorySpending(),
@@ -872,3 +887,22 @@ async def test_source_code_goes_to_claude_only_where_that_is_allowed(factory):
     factory.rules(code_to_claude=True)
     factory.jira.comment("PAY-2", "ann", "@ai retry")
     await factory.until("PAY-2", "ready for review")
+
+
+async def test_an_action_needs_a_yes_from_both_permission_checks(factory):
+    await factory.design("PAY-2")
+    before = factory.path("PAY-2")
+    factory.second.says = [Reason.MISSING_ROLE]
+    factory.jira.comment("PAY-2", "ann", "@ai approve 1")
+    await factory.until("PAY-2", "two permission checks disagree")
+    factory.second.says = [None]
+    factory.jira.comment("PAY-2", "ann", "@ai approve 1")
+    await factory.until("PAY-2", "doesn't answer, so nothing was done")
+    # A yes from Rattle alone isn't enough either: Olu may not approve a design.
+    factory.second.says = [Reason.ALLOWED]
+    factory.jira.comment("PAY-2", "olu", "@ai approve 1")
+    await factory.until("PAY-2", "two permission checks disagree", 2)
+    assert factory.path("PAY-2") == before and not factory.coder.requests
+    factory.second.says = []
+    factory.jira.comment("PAY-2", "ann", "@ai approve 1")
+    await factory.until("PAY-2", "Task 1 is ready for review")

@@ -119,6 +119,7 @@ class Reason(StrEnum):
     SERVICE_ACCOUNT_DENIED = "service_account_denied"
     MOVE_NOT_ALLOWED = "move_not_allowed"
     DECIDERS_DISAGREE = "deciders_disagree"
+    DECIDER_SILENT = "decider_silent"
 
 
 class PermissionDecision(Model):

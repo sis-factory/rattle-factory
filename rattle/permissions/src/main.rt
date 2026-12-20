@@ -2,6 +2,8 @@
 //! What is proved is in the `ensures` lines of `decide`, in the words of specs/Lib.antt.
 #![targets("x86_64-linux")]
 
+use std::io;
+
 #[derive(Clone, Copy)]
 pub enum Kind { Epic, Story, Task }
 
@@ -145,44 +147,92 @@ fn digit(reason: Reason) -> char {
     }
 }
 
-fn facts_from(n: u32) -> Facts {
-    Facts {
-        linked: n % 2 == 1,
-        enabled: n / 2 % 2 == 1,
-        developer: n / 4 % 2 == 1,
-        architect: n / 8 % 2 == 1,
-        product_owner: n / 16 % 2 == 1,
-        admin: n / 32 % 2 == 1,
-        jira_linked: n / 64 % 2 == 1,
-        can_edit_ticket: n / 128 % 2 == 1,
-        can_touch_related: n / 256 % 2 == 1,
-        can_read_repo: n / 512 % 2 == 1,
-        can_write_repo: n / 1024 % 2 == 1,
-        service_account_can_edit_ticket: n / 2048 % 2 == 1,
+fn kind_from(letter: u8) -> Option<Kind> {
+    match letter {
+        b'e' => Some(Kind::Epic),
+        b's' => Some(Kind::Story),
+        b't' => Some(Kind::Task),
+        _ => None,
     }
 }
 
-/// Prints the answer to every possible question, one line for each kind, stage, event and
-/// `direct`, so that Python's answers can be compared with all of them.
+fn stage_from(letter: u8) -> Option<Stage> {
+    match letter {
+        b'r' => Some(Stage::Reopening),
+        b'a' => Some(Stage::ToAccept),
+        b'o' => Some(Stage::OtherStage),
+        _ => None,
+    }
+}
+
+fn event_from(letter: u8) -> Option<Event> {
+    match letter {
+        b'a' => Some(Event::NoEvent),
+        b'b' => Some(Event::Start),
+        b'c' => Some(Event::Approve),
+        b'd' => Some(Event::Changes),
+        b'e' => Some(Event::Reject),
+        b'f' => Some(Event::SendBack),
+        b'g' => Some(Event::Answer),
+        b'h' => Some(Event::Ask),
+        b'i' => Some(Event::ChangeCode),
+        b'j' => Some(Event::Accept),
+        b'k' => Some(Event::Stop),
+        b'l' => Some(Event::Resume),
+        b'm' => Some(Event::Retry),
+        b'n' => Some(Event::Restart),
+        b'o' => Some(Event::Redesign),
+        b'p' => Some(Event::Cancel),
+        b'q' => Some(Event::Reopen),
+        b'r' => Some(Event::Confirm),
+        b's' => Some(Event::StorySentBack),
+        b't' => Some(Event::FactoryEvent),
+        _ => None,
+    }
+}
+
+/// A question is 13 times 0 or 1 (the facts in the order of `Facts`, then `direct`) and a letter
+/// each for the kind, the stage and the event. decisions/two_checks.py writes them. Anything else
+/// gets a `?`, which nobody takes for a yes.
+fn answer(question: &[u8]) -> char {
+    if question.len() != 16 { return '?'; }
+    let mut i = 0;
+    while i < 13 {
+        if question[i] != b'0' && question[i] != b'1' { return '?'; }
+        i += 1;
+    }
+    let facts = Facts {
+        linked: question[0] == b'1',
+        enabled: question[1] == b'1',
+        developer: question[2] == b'1',
+        architect: question[3] == b'1',
+        product_owner: question[4] == b'1',
+        admin: question[5] == b'1',
+        jira_linked: question[6] == b'1',
+        can_edit_ticket: question[7] == b'1',
+        can_touch_related: question[8] == b'1',
+        can_read_repo: question[9] == b'1',
+        can_write_repo: question[10] == b'1',
+        service_account_can_edit_ticket: question[11] == b'1',
+    };
+    let direct = question[12] == b'1';
+    let Some(kind) = kind_from(question[13]) else { return '?'; };
+    let Some(stage) = stage_from(question[14]) else { return '?'; };
+    let Some(event) = event_from(question[15]) else { return '?'; };
+    digit(decide(facts, kind, stage, event, direct))
+}
+
+/// Answers one line for each line, until the input ends. The question is repeated, so that an
+/// answer can't be taken for the answer to another question.
 #[unconfined]
 fn main() {
-    for kind in [Kind::Epic, Kind::Story, Kind::Task] {
-        for stage in [Stage::Reopening, Stage::ToAccept, Stage::OtherStage] {
-            for event in [
-                Event::NoEvent, Event::Start, Event::Approve, Event::Changes, Event::Reject,
-                Event::SendBack, Event::Answer, Event::Ask, Event::ChangeCode, Event::Accept,
-                Event::Stop, Event::Resume, Event::Retry, Event::Restart, Event::Redesign,
-                Event::Cancel, Event::Reopen, Event::Confirm, Event::StorySentBack,
-                Event::FactoryEvent,
-            ] {
-                for direct in [false, true] {
-                    let mut line = String::new();
-                    for n in 0..4096u32 {
-                        line.push(digit(decide(facts_from(n), kind, stage, event, direct)));
-                    }
-                    println!("{line}");
-                }
+    for line in io::stdin().lines() {
+        match line {
+            Ok(question) => {
+                let told = answer(question.as_bytes());
+                println!("{question}={told}");
             }
+            Err(_) => { return; }
         }
     }
 }

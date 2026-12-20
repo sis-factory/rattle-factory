@@ -50,20 +50,24 @@ time. Its makers call it an unmaintained research preview that isn't for product
 accepted. A Python part stays until its Rattle version passes the same tests. The browser UI stays in
 TypeScript, and Postgres, OpenBao, Kubernetes and Podman stay. The order is in `docs/plan.md`.
 
-So far only `rattle/permissions` exists: `decisions/permissions.py` written again and proven. Its
-answers matched Python's in all 18,063,360 compared cases. It is **not connected yet**: Python still
-decides alone.
+So far one part exists: `rattle/permissions`, which is `decisions/permissions.py` written again and
+proven. **An action needs a yes from both.** If they disagree, or the Rattle program doesn't answer, the
+action is refused and the ticket says so. The program runs as a child of the worker and has no network
+address. Its answers matched Python's in all 18,063,360 compared cases.
 
 - The rules in readable form are in `rattle/permissions/specs/Lib.antt`.
-- Not proven: printing the table of answers, and turning Python's values into Rattle's.
+- Not proven, only tested: reading the question, writing the answer, and `decisions/two_checks.py`, which
+  puts Python's values into the question. The comparison goes through all of these.
+- `rattle/built/` holds the finished program, because building it takes the Rattle compiler. It is made
+  for x86-64; on ARM computers such as Apple Macs, the emulator of Podman's Linux machine runs it.
 - After a change to `decisions/permissions.py`, or to the roles, states or events it uses, change the
-  Rattle version too, prove it again and rerun `rattle/compare_with_python.py`.
+  Rattle version too, prove it again, store the new program and rerun `rattle/compare_with_python.py`.
 
 ## Run it
 
 ```sh
 ./cluster up local      # create or update everything, then test it
-./cluster check local   # sandbox isolation, and one ticket through the factory
+./cluster check local   # sandboxes, permission rules, and one ticket through the factory
 ./cluster open local    # Temporal's own screen
 ./cluster down local    # stop; the data is kept
 ```
@@ -75,7 +79,7 @@ built image, as test and staging do.
 To try it as a person, run `./cluster open local` and link a made-up account at
 <http://localhost:8090/link>.
 
-Needs `podman`, `kind`, `kubectl`, `helm` and `openssl`.
+Needs `podman`, `kind`, `kubectl`, `helm`, `openssl`, `curl` and `bzip2`.
 
 **Windows:** use WSL 2, with the project in a folder inside WSL such as `~/software-factory`, not under
 `/mnt/c`. Install the tools inside WSL. If systemd is off, the script says how to turn it on.
@@ -122,7 +126,9 @@ is one team with one repository, can differ through its own `rules`.
 3. `decisions/coding.py` refuses a change that edits existing tests or how they run, contains something
    like a key, or is too large. Such a change never runs.
 4. The project's tests run in a new sandbox, which is then deleted. Only the result and the last lines of
-   output come back.
+   output come back. gVisor gives each sandbox a kernel of its own and no network card. If a sandbox does
+   have a network, nothing runs in it. `./cluster up` installs a fixed version of gVisor and checks the
+   download.
 5. If that fails, the agent gets one more try. After that a person is asked.
 6. The change becomes the branch `task/<story>-<number>` and a pull request into the story's branch. This
    needs the write access of the person who ordered the work.
@@ -171,6 +177,6 @@ Every folder may use `contracts/` and `decisions/`. Only `apps/` connects the ot
 - `connectors/` Jira, GitHub, the Claude agents, and the stand-ins for Entra and the agents
 - `apps/` the programs that run
 - `sandbox/` the image in which AI-written code is tested
-- `rattle/` the permission rules in Rattle, proven but not connected
+- `rattle/` the permission rules in Rattle, proven, and asked together with the Python ones
 - `kubernetes/` the Helm chart and settings for each environment
 - `tests/` one folder for each of the above

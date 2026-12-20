@@ -5,7 +5,9 @@ temporalUiImage: docker.io/temporalio/ui:2.61.0
 secretName: factory-secrets      # created by ./cluster; never stored in this folder
 sandboxNamespace: factory-sandboxes
 sandboxImage: localhost/software-factory-sandbox:dev
-sandboxRuntime: ""               # a RuntimeClass, such as gvisor, for a stronger wall around sandboxes
+# A RuntimeClass that gives sandboxes no network, such as gVisor with network = "none". Without one,
+# nothing runs in a sandbox.
+sandboxRuntime: gvisor
 keepClosedHours: 720             # 30 days
 storage: 5Gi
 reload: false                    # restart programs when their code changes; only for local

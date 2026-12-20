@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from contracts.models import Ran
+from contracts.ports import AgentFailed
 
 log = logging.getLogger(__name__)
 
@@ -23,9 +24,14 @@ MOST_BYTES = 900_000  # Kubernetes takes at most 1 MiB in one piece
 _OUTPUT = 20_000
 _LABEL = "software-factory/run"
 _START_WITHIN = 120  # seconds
-# Unpacks the files and limits the number of processes, then becomes the command.
+_HAS_NETWORK = 97
+# Runs nothing if there is a network: a network policy starts to work only some time after the
+# sandbox does, so the runtime has to leave the network out. Then it unpacks the files and limits
+# the number of processes, and becomes the command.
 _BEGIN = """
-import json, os, pathlib, resource, sys
+import json, os, pathlib, resource, socket, sys
+if [name for _, name in socket.if_nameindex() if name != "lo"]:
+    sys.exit(97)
 for path, text in json.loads(pathlib.Path("/input/files.json").read_text()).items():
     file = pathlib.Path("/work", path)
     file.parent.mkdir(parents=True, exist_ok=True)
@@ -91,11 +97,16 @@ class KubernetesSandbox:
             if waited > (_START_WITHIN + seconds + 30 if started else _START_WITHIN):
                 raise RuntimeError(f"the sandbox {name} didn't {'end' if started else 'start'}")
             await asyncio.sleep(0.3)
-        if status.get("reason") == "DeadlineExceeded":
+        if status.get("reason") == "DeadlineExceeded" and started:
             return Ran(ok=False, output=f"It was stopped because it took over {seconds} seconds.")
         ends = [c.get("state", {}).get("terminated") for c in status.get("containerStatuses", [])]
         if not ends or not ends[0]:
             raise RuntimeError(f"the sandbox {name} ended early: {status.get('reason')}")
+        if ends[0]["exitCode"] == _HAS_NETWORK:
+            raise AgentFailed(
+                "The sandbox has a network, so I ran nothing in it. An admin has to set"
+                " sandboxRuntime to a runtime without one."
+            )
         wanted = {"tailLines": 200, "limitBytes": 200_000}
         output = (await self._call("GET", f"/pods/{name}/log", params=wanted)).text[-_OUTPUT:]
         if ends[0].get("reason") == "OOMKilled":

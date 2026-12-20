@@ -24,6 +24,7 @@ from connectors.github import GitHub
 from connectors.jira import JiraTickets
 from connectors.jira_history import JiraHistory
 from connectors.kubernetes_sandbox import KubernetesSandbox
+from connectors.rattle_rules import RattleRules
 from connectors.sample_coder import SampleCoder
 from connectors.sample_planner import SamplePlanner
 from contracts.models import Project
@@ -134,6 +135,7 @@ async def main() -> None:
             settings.sandbox_image,
             settings.sandbox_runtime,
         )
+        rules = RattleRules([settings.rules_program])
         activities = Activities(
             tickets=JiraTickets(http),
             access=JiraAccess(
@@ -147,6 +149,7 @@ async def main() -> None:
             code=code,
             coder=coder,
             sandbox=sandbox,
+            rules=rules,
             memory=memory,
             link_url=settings.link_url,
             projects=settings.projects,
@@ -164,6 +167,7 @@ async def main() -> None:
         catching_up.cancel()
         protecting.cancel()
         sweeping.cancel()
+        await rules.close()
 
 
 if __name__ == "__main__":

@@ -1,10 +1,13 @@
 import asyncio
 import json
+import subprocess
+import sys
 
 import httpx
 import pytest
 
-from connectors.kubernetes_sandbox import KubernetesSandbox
+from connectors.kubernetes_sandbox import _BEGIN, KubernetesSandbox
+from contracts.ports import AgentFailed
 
 
 class Cluster:
@@ -54,7 +57,6 @@ async def test_a_run_is_locked_down_and_cleaned_up():
     [
         (ended(1), "the output"),
         (ended(137, reason="OOMKilled"), "too much memory"),
-        ({"phase": "Failed", "reason": "DeadlineExceeded"}, "took over 60 seconds"),
     ],
 )
 async def test_bad_endings(state, said):
@@ -63,11 +65,31 @@ async def test_bad_endings(state, said):
     assert not ran.ok and said in ran.output and cluster.deleted
 
 
+async def test_a_run_that_takes_too_long():
+    late = {"phase": "Failed", "reason": "DeadlineExceeded"}
+    ran = await sandbox(Cluster({"phase": "Running"}, late)).run({}, ["pytest"], 60)
+    assert not ran.ok and "took over 60 seconds" in ran.output
+    with pytest.raises(RuntimeError, match="DeadlineExceeded"):  # it never started
+        await sandbox(Cluster({"phase": "Pending"}, late)).run({}, ["pytest"], 60)
+
+
 async def test_a_pod_that_was_thrown_out_is_not_a_test_result():
     cluster = Cluster({"phase": "Failed", "reason": "Evicted"})
     with pytest.raises(RuntimeError, match="Evicted"):
         await sandbox(cluster).run({}, ["pytest"], 60)
     assert cluster.deleted
+
+
+async def test_nothing_runs_in_a_sandbox_with_a_network():
+    cluster = Cluster(ended(97))
+    with pytest.raises(AgentFailed, match="has a network"):
+        await sandbox(cluster).run({}, ["pytest"], 60)
+    assert cluster.deleted
+    cards = "import socket\nsocket.if_nameindex = lambda: [(1, 'lo'), (2, 'eth0')]\n"
+    ran = subprocess.run(  # noqa: ASYNC221
+        [sys.executable, "-c", cards + _BEGIN, "echo", "it ran"], capture_output=True
+    )
+    assert ran.returncode == 97 and not ran.stdout
 
 
 async def test_stopping_deletes_the_sandbox():

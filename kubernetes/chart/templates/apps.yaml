@@ -70,6 +70,7 @@ spec:
             - {name: SANDBOX_NAMESPACE, value: {{ $.Values.sandboxNamespace }}}
             - {name: SANDBOX_RUNTIME, value: {{ $.Values.sandboxRuntime | quote }}}
             - {name: KUBERNETES_FOLDER, value: /kubernetes}
+            - {name: RULES_PROGRAM, value: /app/rattle/permissions}
             - {name: GITHUB_URL, value: {{ $.Values.github.url | quote }}}
             - name: GITHUB_TOKEN
               valueFrom: {secretKeyRef: {name: github, key: token}}

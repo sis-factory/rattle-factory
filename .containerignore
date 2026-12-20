@@ -8,4 +8,5 @@
 !connectors
 !orchestrator
 !apps
+!rattle/built/permissions
 **/__pycache__

@@ -20,8 +20,8 @@
 
 Order of work:
 0. **Done:** the smallest coding version, in Python, with its decisions in `decisions/coding.py` as pure functions. It is tested with the real Claude on a made-up shop, and against a stand-in for GitHub. No large new Python features after that without asking.
-1. Run a Rattle program inside the factory's cluster. Rattle only makes x86-64 programs and this Mac's cluster is ARM, so this may not work.
-2. Connect permissions: an action needs a yes from both Python and Rattle. It is refused if they disagree or Rattle is down.
+1. **Done:** a Rattle program runs inside the factory's cluster. Rattle only makes x86-64 programs and this Mac's cluster is ARM, but the emulator (QEMU) in Podman's machine runs them. All 1,474,560 answers took about 0.06 seconds and 18 MB.
+2. **Done:** an action needs a yes from both Python and Rattle. It is refused if they disagree or Rattle is down. The proof refused four deliberate bugs.
 3. Port the other rules: moves and the state diagram, cost limit, `order.py`, `reopening.py`, `commands.py` and the coding decisions. Each is proven and compared with Python, and then Rattle decides alone.
 4. The basics in Rattle: JSON, HTTP and Postgres access. The community project rattle-web is reviewed before any of it is used.
 5. The gateway, then the Jira, GitHub and Claude connectors, then `security/`.
@@ -41,7 +41,7 @@ Anyone can clone the repository, run `./cluster up local` and get a working demo
 8. Tested on clean machines: Apple Mac, Linux, and Windows with WSL. The README says which ones were really tested.
 9. You choose the licence. Demo mode works without any keys or accounts.
 
-Points 2, 5 and 6 depend on the biggest unknown: whether a Rattle program runs inside the factory's cluster. That is tested first. Nothing is pushed or published without your OK.
+The biggest unknown is answered: a Rattle program runs inside the factory's cluster on this Mac, with the emulator that Podman's machine already has. It isn't tested on other computers. Until point 2 is done, the finished program is kept in `rattle/built/`. Nothing is pushed or published without your OK.
 
 ## State tree (for your approval)
 Drawn as a diagram: https://claude.ai/artifact/Ekc3T1vpJMA5pbdRWvuFwh
@@ -334,7 +334,7 @@ class StateChange(BaseModel, frozen=True):
   - GitHub: a required check, `factory/order`, stops a pull request until everything before it is merged, and if it goes into the wrong branch. Admins of a repository can pass it, and GitHub records that.
   - Work on a blocked story can start; only finishing and merging have to wait.
 - **Local development (agreed):** hot reload is on unless `--no-reload` is given. The script works on macOS, Linux and Windows through WSL 2.
-- Kubernetes Agent Sandbox with gVisor; locally, kind on Podman. Sandboxes hold no credentials: a worker outside pushes the code.
+- Sandboxes are Kubernetes pods with gVisor, which works on this Mac; locally, kind on Podman. They have no network card, because a network policy alone leaves a sandbox open for up to half a second after it starts (measured on 20 December 2026). Every cluster needs a runtime without a network, or nothing runs in a sandbox. Sandboxes hold no credentials: a worker outside pushes the code.
 - Inspect AI for evals: story split, task split, and fixes to known past bugs. I'll confirm every licence before adding it.
 - Teams uses a two-way bot (see "Teams, both ways").
 - React and Three.js for the frontend (see "3D views").
@@ -383,7 +383,7 @@ class StateChange(BaseModel, frozen=True):
 ## Build order, each step tested before the next
 1. Contracts, decision rules in Python with shared test examples, a signed fake Jira webhook driving a real Temporal workflow, and `./cluster up local`.
 2. The approved state tree, both agents, approvals, partial task approval, 30-day restart.
-3. Onboarding scan, image build, sandboxed fix through to a PR. I'll test gVisor on this Mac early, as it's unproven here.
+3. Onboarding scan, image build, sandboxed fix through to a PR. gVisor is tested on this Mac and in use.
 4. 3D frontend, two-way Teams bot, test and staging with the Promote screen, evals.
 5. The move to Rattle runs alongside, in the order under "Moving to Rattle". It comes before large new Python features.
 6. Your real Entra, Jira, GitHub and Teams. Until you provide access, these run against local fakes, and I'll say so.

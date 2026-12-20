@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import logging
 from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
 
@@ -36,6 +37,7 @@ from contracts.ports import (
     EventStore,
     Memory,
     NotLinked,
+    PermissionRules,
     PersonalAccess,
     Planner,
     Sandbox,
@@ -47,9 +49,12 @@ from contracts.states import Event, ItemKind, TaskState
 from decisions.coding import apply, problems, without_mentions
 from decisions.order import branch_of, task_branch
 from decisions.permissions import decide
+from decisions.two_checks import both
 from orchestrator.budget import TicketBudget
 from orchestrator.carry import Carry, Check, TaskRun
 from orchestrator.order import OrderKeeper
+
+log = logging.getLogger(__name__)
 
 
 class Checked(Model):
@@ -175,6 +180,7 @@ class Activities:
     code: CodeHost
     coder: Coder
     sandbox: Sandbox
+    rules: PermissionRules
 
     @property
     def _order(self) -> OrderKeeper:
@@ -227,7 +233,11 @@ class Activities:
                 known |= await self._in_jira(ask, account)
             facts = facts.model_copy(update=known)
         direct = not self._rules(signal.item.jira_key).stories_into_tasks
-        decision = decide(facts, ask.state, signal.event, direct=direct)
+        python = decide(facts, ask.state, signal.event, direct=direct)
+        rattle = await self.rules.decide(facts, ask.state, signal.event, direct=direct)
+        decision = both(python, rattle)
+        if decision.reason is Reason.DECIDERS_DISAGREE:
+            log.error("the rules disagree: Python %s, Rattle %s", python.reason, rattle)
         if decision.reason is Reason.JIRA_NOT_LINKED:
             how = f"{decision.detail} Open {self.link_url}/link and then give your command again."
             decision = decision.model_copy(update={"detail": how})

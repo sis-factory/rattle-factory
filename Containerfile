@@ -19,4 +19,6 @@ COPY gateway gateway
 COPY connectors connectors
 COPY orchestrator orchestrator
 COPY apps apps
+# For x86-64. Other processors run it through the emulator of their Linux.
+COPY --chmod=0555 rattle/built/permissions rattle/permissions
 USER 10001:10001

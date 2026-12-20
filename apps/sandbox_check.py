@@ -4,6 +4,8 @@ Used by ./cluster check, which gives the addresses that must be out of reach."""
 import asyncio
 import os
 
+import httpx
+
 from apps.settings import load_settings
 from connectors.kubernetes_sandbox import KubernetesSandbox
 
@@ -24,16 +26,29 @@ print("reached:", sorted(reached))
 sys.exit(bool(reached))
 """
 _FORKS = """
-import os, sys, time
-for n in range(400):
+import os, time
+for _ in range(5000):
     try:
         if os.fork() == 0:
-            time.sleep(20)
+            time.sleep(60)
             os._exit(0)
     except OSError:
-        sys.exit(0)
-sys.exit(1)
+        os._exit(0)
+print("NOT STOPPED")
 """
+_CARDS = "import socket; print(*(name for _, name in socket.if_nameindex()))"
+_KERNEL = "print(open('/proc/version').read())"
+
+
+async def _there(http: httpx.AsyncClient, namespace: str) -> set[str]:
+    found = set()
+    for kind in ("pods", "configmaps"):
+        path = f"/api/v1/namespaces/{namespace}/{kind}"
+        answer = await http.get(path, params={"labelSelector": "software-factory/run"})
+        for one in answer.raise_for_status().json()["items"]:
+            if "deletionTimestamp" not in one["metadata"]:
+                found.add(f"{kind}/{one['metadata']['name']}")
+    return found
 
 
 async def main() -> None:
@@ -42,33 +57,39 @@ async def main() -> None:
         sandbox = KubernetesSandbox(
             http, settings.sandbox_namespace, settings.sandbox_image, settings.sandbox_runtime
         )
+        before = await _there(http, settings.sandbox_namespace)
         targets = os.environ["TARGETS"].split()
         files = {"tests/test_one.py": "def test_one():\n    assert 1 + 1 == 2\n"}
         failing = {"test_one.py": "def test_one():\n    assert 1 + 1 == 3\n"}
-        works, fails, reach, forks, slow = await asyncio.gather(
+        works, fails, reach, forks, slow, kernel, cards = await asyncio.gather(
             sandbox.run(files, ["pytest", "-q", "-p", "no:cacheprovider"], 60),
             sandbox.run(failing, ["pytest", "-q", "-p", "no:cacheprovider"], 60),
             sandbox.run({}, ["python", "-c", _REACH, *targets], 60),
             sandbox.run({}, ["python", "-c", _FORKS], 60),
-            sandbox.run({}, ["sleep", "60"], 5),
+            sandbox.run({}, ["sleep", "120"], 15),
+            sandbox.run({}, ["python", "-c", _KERNEL], 60),
+            sandbox.run({}, ["python", "-c", _CARDS], 60),
         )
         for what, ok in (
             ("tests run", works.ok and "1 passed" in works.output),
             ("failing tests are noticed", not fails.ok and "1 failed" in fails.output),
             (f"blocked from the first moment: {len(targets)} addresses", reach.ok),
-            ("endless processes are stopped", forks.ok),
+            ("no network card", cards.output.split() == ["lo"]),
+            ("endless processes are stopped", not {"NOT", "took"} & set(forks.output.split())),
             ("endless runs are stopped", not slow.ok and "stopped" in slow.output),
+            (
+                f"a kernel of its own: {settings.sandbox_runtime or 'no'}",
+                settings.sandbox_runtime != "gvisor" or "gvisor" in kernel.output,
+            ),
         ):
             if not ok:
-                raise SystemExit(f"FAILED: {what}\n{works}\n{fails}\n{reach}\n{forks}\n{slow}")
+                raise SystemExit(
+                    f"FAILED: {what}\n{works}\n{fails}\n{reach}\n{forks}\n{slow}\n{kernel}"
+                )
             print(f"  {what}", flush=True)
-        # Nothing may be left: the list shows only what is being deleted.
-        for kind in ("pods", "configmaps"):
-            path = f"/api/v1/namespaces/{settings.sandbox_namespace}/{kind}"
-            found = await http.get(path, params={"labelSelector": "software-factory/run"})
-            kept = [i for i in found.json()["items"] if "deletionTimestamp" not in i["metadata"]]
-            if kept:
-                raise SystemExit(f"FAILED: {len(kept)} {kind} were left behind")
+        # Nothing may be left of this check. What a worker that died left behind, sweep removes.
+        if kept := await _there(http, settings.sandbox_namespace) - before:
+            raise SystemExit(f"FAILED: left behind: {kept}")
         secrets = await http.get(f"/api/v1/namespaces/{settings.sandbox_namespace}/secrets")
         other = await http.get("/api/v1/namespaces/factory/pods")
         if secrets.status_code != 403 or other.status_code != 403:

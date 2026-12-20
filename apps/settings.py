@@ -128,6 +128,10 @@ class Settings:
         )
 
     @property
+    def rules_program(self) -> str:
+        return self._need("RULES_PROGRAM")
+
+    @property
     def sandbox_image(self) -> str:
         return self._need("SANDBOX_IMAGE")
 
