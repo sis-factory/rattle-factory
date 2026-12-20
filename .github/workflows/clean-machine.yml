@@ -30,6 +30,15 @@ jobs:
       - name: The emulator that the README asks for on ARM
         if: endsWith(matrix.computer, '-arm')
         run: sudo apt-get update -q && sudo apt-get install -y -q qemu-user-static
+      - name: The setting that the script asks for on Linux
+        run: |
+          if ./cluster up local > "$RUNNER_TEMP/log" 2>&1; then echo "::error::the script didn't notice"; exit 1; fi
+          grep -q "Delegate=cpu cpuset io" "$RUNNER_TEMP/log"
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf
+          sudo systemctl daemon-reload
+          sudo systemctl restart "user@$(id -u).service"  # instead of logging out and in
+          cat "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"
       - name: Start the factory and take a ticket through it
         run: |
           ./cluster up local 2>&1 | tee "$RUNNER_TEMP/log"

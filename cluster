@@ -67,6 +67,16 @@ systemd isn't running. On WSL, put these two lines in /etc/wsl.conf:
 then run 'wsl --shutdown' in Windows and open WSL again.
 EOT
     exit 1; }
+  local given="/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"
+  if [ "$(id -u)" != 0 ] && ! { grep -qw cpuset "$given" && grep -qw io "$given"; } 2>/dev/null; then
+    cat <<'EOT'
+Linux doesn't let your account limit processors and disk use, which the sandboxes need. Run this once,
+then log out and in again (on WSL: 'wsl --shutdown' in Windows):
+  sudo mkdir -p /etc/systemd/system/user@.service.d
+  printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf
+EOT
+    exit 1
+  fi
   case "$PWD" in /mnt/[a-z]/*) echo "Note: this folder is on the Windows disk, which is slow and can't protect
       files such as .env. A folder inside WSL, such as ~/software-factory, is better." ;; esac
 }
