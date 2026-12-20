@@ -29,6 +29,20 @@ Order of work:
 
 TLS and cryptography are never our own code. How signature checks are done is still to be proposed.
 
+## Clone and run (goal, agreed on 20 December 2026)
+Anyone can clone the repository, run `./cluster up local` and get a working demo with the Rattle parts, without installing Rattle or Bazel and without running proofs. This starts once Rattle permissions work inside the cluster.
+1. GitHub Actions on x86-64 builds, proves, tests and compares with Python on every change, and publishes nothing if a proof fails. First check that the runner has enough memory and disk: proofs officially need 16 GB.
+2. Container images are published, pinned by digest, with a record of the commit they came from. `./cluster up local` uses them, and builds locally only if the code was changed.
+3. We keep our own copy of the pinned Rattle compiler and source, with checksums and licence notices. "Latest" is never downloaded.
+4. `rattle/` becomes its own Bazel module, so it no longer has to be copied into Rattle's source.
+5. `./cluster prove` runs the whole toolchain in a container. If the computer has too little memory it says so clearly, and GitHub does the proof instead.
+6. ARM computers are recognised and x86-64 emulation is set up by itself. Check whether the finished programs need AVX2.
+7. Missing tools are offered for installation, after asking.
+8. Tested on clean machines: Apple Mac, Linux, and Windows with WSL. The README says which ones were really tested.
+9. You choose the licence. Demo mode works without any keys or accounts.
+
+Points 2, 5 and 6 depend on the biggest unknown: whether a Rattle program runs inside the factory's cluster. That is tested first. Nothing is pushed or published without your OK.
+
 ## State tree (for your approval)
 Drawn as a diagram: https://claude.ai/artifact/Ekc3T1vpJMA5pbdRWvuFwh
 States 1-6 are yours; I added the rest. **[WAIT]** means nothing happens until the named person acts.
