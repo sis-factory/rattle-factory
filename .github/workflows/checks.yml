@@ -65,3 +65,15 @@ jobs:
         run: |
           text="$(tail -n 60 "$RUNNER_TEMP/log" | cut -c1-400)"
           text="${text//'%'/'%25'}"; text="${text//$'\r'/}"; echo "::error::${text//$'\n'/'%0A'}"
+
+  view:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Get the code
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Build the 3D view
+        run: cd 3d-view && npm ci --no-audit --no-fund && npm run lint && npm run build

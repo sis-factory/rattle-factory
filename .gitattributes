@@ -1,2 +1,5 @@
 # Scripts must keep Linux line endings, also when checked out on Windows.
 * text=auto eol=lf
+# GitHub doesn't know Rattle yet (github-linguist/linguist pull request 8421). Until then its code is
+# coloured as Rust, which it resembles, and isn't counted as Rust. Remove this line once it does.
+*.rt linguist-language=Rust -linguist-detectable
