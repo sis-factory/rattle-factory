@@ -58,6 +58,8 @@ check_tools() {
     brew install ${missing/kubectl/kubernetes-cli}
   fi
   [ -z "$on_mac" ] || return 0
+  # gVisor limits what a sandbox may use, and Linux lets only the administrator set such limits.
+  [ "$(id -u)" = 0 ] || { echo "On Linux the sandboxes need administrator rights: sudo ./cluster $action $env"; exit 1; }
   [ -e /sys/fs/cgroup/cgroup.controllers ] ||
     { echo "This Linux uses the old cgroup v1. On WSL, run 'wsl --update' in Windows."; exit 1; }
   [ -d /run/systemd/system ] || { cat <<'EOT'
@@ -67,16 +69,6 @@ systemd isn't running. On WSL, put these two lines in /etc/wsl.conf:
 then run 'wsl --shutdown' in Windows and open WSL again.
 EOT
     exit 1; }
-  local given="/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"
-  if [ "$(id -u)" != 0 ] && ! { grep -qw cpuset "$given" && grep -qw io "$given"; } 2>/dev/null; then
-    cat <<'EOT'
-Linux doesn't let your account limit processors and disk use, which the sandboxes need. Run this once,
-then log out and in again (on WSL: 'wsl --shutdown' in Windows):
-  sudo mkdir -p /etc/systemd/system/user@.service.d
-  printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf
-EOT
-    exit 1
-  fi
   case "$PWD" in /mnt/[a-z]/*) echo "Note: this folder is on the Windows disk, which is slow and can't protect
       files such as .env. A folder inside WSL, such as ~/software-factory, is better." ;; esac
 }
@@ -99,11 +91,7 @@ nodes:
       config+=$'\n'"      - {hostPath: \"$PWD/$folder\", containerPath: /src/$folder, readOnly: true}"
     done
   fi
-  local run=()
-  if [ -z "$on_mac" ] && [ "$(id -u)" != 0 ]; then
-    run=(systemd-run --scope --user -p Delegate=yes)  # without root, Kubernetes needs this
-  fi
-  printf '%s\n' "$config" | ${run[@]+"${run[@]}"} kind create cluster --name "$name" --wait 120s --config -
+  printf '%s\n' "$config" | kind create cluster --name "$name" --wait 120s --config -
 }
 
 wait_for_kubernetes() { until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 1; done; }

@@ -30,25 +30,17 @@ jobs:
       - name: The emulator that the README asks for on ARM
         if: endsWith(matrix.computer, '-arm')
         run: sudo apt-get update -q && sudo apt-get install -y -q qemu-user-static
-      - name: The setting that the script asks for on Linux
-        run: |
-          if ./cluster up local > "$RUNNER_TEMP/log" 2>&1; then echo "::error::the script didn't notice"; exit 1; fi
-          grep -q "Delegate=cpu cpuset io" "$RUNNER_TEMP/log"
-          sudo mkdir -p /etc/systemd/system/user@.service.d
-          printf '[Service]\nDelegate=cpu cpuset io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf
-          sudo systemctl daemon-reload
-          sudo systemctl restart "user@$(id -u).service"  # instead of logging out and in
-          cat "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"
       - name: Start the factory and take a ticket through it
         run: |
-          ./cluster up local 2>&1 | tee "$RUNNER_TEMP/log"
+          if ./cluster up local; then echo "::error::it must ask for sudo"; exit 1; fi
+          sudo ./cluster up local 2>&1 | tee "$RUNNER_TEMP/log"
           echo "::notice::$(uname -m): $(tail -n 1 "$RUNNER_TEMP/log"), $SECONDS seconds"
       - name: Say what went wrong
         if: failure()
         run: |
           { tail -n 45 "$RUNNER_TEMP/log"; export KUBECONFIG=.cluster/local.kubeconfig
-            kubectl get pods -A --no-headers 2>&1 | awk '{print $1,$2,$3,$4,$5}' | tail -20
-            kubectl get events -A --field-selector type=Warning --no-headers 2>&1 | tail -8; } | cut -c1-330 > "$RUNNER_TEMP/told" || true
+            sudo -E kubectl get pods -A --no-headers 2>&1 | awk '{print $1,$2,$3,$4,$5}' | tail -20
+            sudo -E kubectl get events -A --field-selector type=Warning --no-headers 2>&1 | tail -8; } | cut -c1-330 > "$RUNNER_TEMP/told" || true
           text="$(cat "$RUNNER_TEMP/told")"
           text="${text//'%'/'%25'}"; text="${text//$'\r'/}"; echo "::error::${text//$'\n'/'%0A'}"
       - name: Try one sandbox by itself
@@ -56,16 +48,16 @@ jobs:
         run: |
           export KUBECONFIG=.cluster/local.kubeconfig
           node=factory-local-control-plane
-          { podman info --format 'rootless={{.Host.Security.Rootless}} cgroups={{.Host.CgroupVersion}} {{.Host.CgroupManager}} {{.Host.OCIRuntime.Name}}'
-            podman exec "$node" sh -c 'printf "[runsc_config]\n  network = \"none\"\n  debug = \"true\"\n  debug-log = \"/tmp/runsc/%%ID%%/\"\n" > /etc/containerd/runsc.toml'
-            image="$(podman exec "$node" crictl images -o json | python3 -c 'import json,sys; print(next(t for i in json.load(sys.stdin)["images"] for t in i["repoTags"] if "sandbox" in t))')"
-            kubectl run alone --image="$image" --image-pull-policy=IfNotPresent --restart=Never \
+          { sudo -E podman info --format 'rootless={{.Host.Security.Rootless}} cgroups={{.Host.CgroupVersion}} {{.Host.CgroupManager}} {{.Host.OCIRuntime.Name}}'
+            sudo -E podman exec "$node" sh -c 'printf "[runsc_config]\n  network = \"none\"\n  debug = \"true\"\n  debug-log = \"/tmp/runsc/%%ID%%/\"\n" > /etc/containerd/runsc.toml'
+            image="$(sudo -E podman exec "$node" crictl images -o json | python3 -c 'import json,sys; print(next(t for i in json.load(sys.stdin)["images"] for t in i["repoTags"] if "sandbox" in t))')"
+            sudo -E kubectl run alone --image="$image" --image-pull-policy=IfNotPresent --restart=Never \
               --overrides='{"spec":{"runtimeClassName":"gvisor"}}' --command -- echo works
-            kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/alone --timeout=45s || true
-            kubectl get events --field-selector involvedObject.name=alone --no-headers
-            podman exec "$node" sh -c 'ps aux | grep -i "runsc\|gofer" | grep -v grep | cut -c1-200 | head -8'
-            podman exec "$node" journalctl -u containerd --no-pager -n 400 | grep -iE "runsc|gvisor|error" | tail -8
-            podman exec "$node" sh -c 'cd /tmp/runsc 2>/dev/null && ls -R | head -20 && grep -rhE "^[WEF]|FATAL|rror" . | tail -15'
+            sudo -E kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/alone --timeout=45s || true
+            sudo -E kubectl get events --field-selector involvedObject.name=alone --no-headers
+            sudo -E podman exec "$node" sh -c 'ps aux | grep -i "runsc\|gofer" | grep -v grep | cut -c1-200 | head -8'
+            sudo -E podman exec "$node" journalctl -u containerd --no-pager -n 400 | grep -iE "runsc|gvisor|error" | tail -8
+            sudo -E podman exec "$node" sh -c 'cd /tmp/runsc 2>/dev/null && ls -R | head -20 && grep -rhE "^[WEF]|FATAL|rror" . | tail -15'
           } 2>&1 | cut -c1-420 > "$RUNNER_TEMP/alone" || true
           text="$(cat "$RUNNER_TEMP/alone")"
           text="${text//'%'/'%25'}"; text="${text//$'\r'/}"; echo "::error::${text//$'\n'/'%0A'}"

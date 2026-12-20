@@ -38,7 +38,7 @@ conveyor belt, a locked room and a human with a stop button.
 Just want the pretty part? You need Node.js, and nothing else:
 
 ```sh
-git clone https://github.com/sis-factory/sis-factory.git rattle-factory
+git clone https://github.com/sis-factory/rattle-factory.git
 cd rattle-factory/3d-view
 npm ci && npm run dev
 ```
@@ -54,7 +54,7 @@ Open <http://localhost:5173>. Drag to orbit, click a robot to read its log, and 
 The whole factory, on your own computer (**a Mac for now**, see below). **No API key, no Jira, no GitHub account:** stand-ins play those parts.
 
 ```sh
-git clone https://github.com/sis-factory/sis-factory.git rattle-factory
+git clone https://github.com/sis-factory/rattle-factory.git
 cd rattle-factory
 ./cluster up local
 ```
@@ -77,6 +77,7 @@ Haiku and Sonnet. This costs a few cents each time.
 
 `podman`, `kind`, `kubectl`, `helm`, `openssl`, `curl` and `bzip2`. On a Mac with Homebrew, the script offers to
 install what's missing. On Windows, use WSL 2 and keep the project inside WSL, not under `/mnt/c`.
+On Linux and WSL, put `sudo` before every `./cluster` command: only the administrator may set the sandboxes' limits.
 
 | Computer | Tested? |
 |---|---|
