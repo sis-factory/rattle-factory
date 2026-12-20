@@ -1,186 +1,154 @@
-# Software factory
+<div align="center">
 
-Jira tickets in, reviewed pull requests out, with people approving every step.
-The full plan is in [docs/plan.md](docs/plan.md).
+# 🏭 Rattle Factory
 
-## What works today
+### Label a Jira ticket `ai`. Get a tested pull request. Stay the boss.
 
-- All 34 states of the approved diagram, and every allowed move, in `contracts/states.py`.
-- Permission, command, approval and next-state rules in `decisions/`.
-- Work done for a person: the service account carries it out, but only what that person may do
-  themselves. Checked at every command, when an agent starts, and for other tickets it touches.
-- Signed Jira webhooks, saved before they are acknowledged, then handed to Temporal.
-- Epics: start, plan, approve, stories created. Stories: `ai` label, design, approve all or some
-  tasks, send back to the epic, pause, resume, cancel, expire after 30 days.
-- Agents that ask questions first, and go on with the answer. After three rounds they must propose
-  and state what they assumed.
-- Reopening cancelled work: fixed questions, follow-ups while answers are vague, then a summary that
-  a person confirms. Within 30 days it goes on from the kept context; after that it starts clean.
-- A branch for every epic, feature and story, and an order that is enforced: Jira tickets closed too
-  early are moved back, and GitHub merges only what is next.
-- One approved task at a time becomes a pull request: an agent writes the change, the project's tests
-  run in a sandbox that can reach nothing, and a person reviews and merges it.
-- After an outage, one read of Jira for commands that were missed. Each is handled once.
-- People link their Jira account once, and the factory asks Jira as them what they may do.
-- Rules for each team and project: epics into features or not, stories into tasks or not, and the most
-  a ticket may cost.
-- An add-only log of every change and every refusal.
-- A local Kubernetes cluster, with a sandbox area that can reach nothing.
+[![Checks](../../actions/workflows/checks.yml/badge.svg?branch=main)](../../actions/workflows/checks.yml)
+[![Rattle: proven permission rules](https://img.shields.io/badge/Rattle-proven_permission_rules-f7768e)](rattle/permissions/src/main.rt)
+![Python 3.15](https://img.shields.io/badge/Python-3.15-3776AB?logo=python&logoColor=white)
+![Runs on your laptop](https://img.shields.io/badge/runs_on-your_laptop-9ece6a)
 
-## What is a stand-in
+<img src="docs/images/3d-view.webp" alt="The factory floor in 3D: tickets travel from the Jira inbox through planning, coding, a rule check, the sandboxes and two locks to the pull requests" width="100%">
 
-- **The AI agents, until you add a key.** `connectors/sample_planner.py` returns the same sample text
-  each time, and `connectors/sample_coder.py` adds the same small piece of code. The real ones are in
-  `connectors/claude_planner.py` and `connectors/claude_coder.py`.
-- **Jira.** `apps/fake_jira.py` imitates the parts of Jira Cloud we use. `connectors/jira.py` is
-  written for the real API but has never spoken to it.
-- **GitHub.** `apps/fake_github.py` imitates it. `connectors/github.py` has never spoken to the real one.
-- **Entra.** People and roles come from a file.
+<sub>Recorded from the 3D demo in this repo. Its tickets are made up, and it isn't wired to the live factory yet.</sub>
 
-## Not built yet
+[**Fly around it**](#-fly-around-the-factory) · [**Run it**](#-run-it) · [**How it works**](#-how-it-works) · [**What's real**](#-whats-real-and-whats-not) · [**Guide**](docs/guide.md)
 
-Onboarding, Teams, the 3D view and the Promote screen. Of the coding step: questions from the coding
-agent, `@ai` on lines of code, corrections after a review, several tasks at once, work on a whole story
-without tasks, the check of a finished story, checks by GitHub itself, and an image for each repository.
+</div>
 
-## Rattle
+---
 
-Rattle, a language whose compiler checks proofs, becomes the factory's main language, one part at a
-time. Its makers call it an unmaintained research preview that isn't for production; that risk is
-accepted. A Python part stays until its Rattle version passes the same tests. The browser UI stays in
-TypeScript, and Postgres, OpenBao, Kubernetes and Podman stay. The order is in `docs/plan.md`.
+AI agents are great at writing code and terrible at knowing when to stop. So this factory gives them a
+conveyor belt, a locked room and a human with a stop button.
 
-So far one part exists: `rattle/permissions`, which is `decisions/permissions.py` written again and
-proven. **An action needs a yes from both.** If they disagree, or the Rattle program doesn't answer, the
-action is refused and the ticket says so. The program runs as a child of the worker and has no network
-address. Its answers matched Python's in all 18,063,360 compared cases.
+- 🧮 **Has permission rules that are proven, not just tested.** They're written in
+  [Rattle](https://github.com/anthropics/rattle), a brand-new language whose compiler checks proofs, and again in
+  Python. Both must say yes, or nothing happens.
+- 🎫 **Lives in your tickets.** Talk to it with `@ai` comments. No new app to learn.
+- 🙋 **Asks before it guesses.** Vague ticket? It asks questions first, then goes on with your answers.
+- 🔒 **Locks AI code in a box.** Tests run in a throwaway sandbox with no network, no keys and its own kernel.
+- 🔑 **Has no superpowers.** It can only do what the person who ordered the work may do.
+- 💸 **Has a spending limit.** $5 a ticket by default, $1 with the cheap model. Our demo ticket cost about $0.05.
+- 🧑‍⚖️ **Never merges.** People review. People merge. Always.
 
-- The rules in readable form are in `rattle/permissions/specs/Lib.antt`.
-- Not proven, only tested: reading the question, writing the answer, and `decisions/two_checks.py`, which
-  puts Python's values into the question. The comparison goes through all of these.
-- `rattle/built/` holds the finished program, because building it takes the Rattle compiler. It is made
-  for x86-64; on ARM computers such as Apple Macs, the emulator of Podman's Linux machine runs it.
-- After a change to `decisions/permissions.py`, or to the roles, states or events it uses, change the
-  Rattle version too. `./cluster prove --store` proves it again and stores the new program. It needs 16 GB
-  of memory for Podman, and an x86-64 processor or an emulator.
-- `.github/workflows/checks.yml` runs the proof, the comparison with Python and all tests on every change.
+## 🕹️ Fly around the factory
 
-## Run it
+Just want the pretty part? You need Node.js, and nothing else:
 
 ```sh
-./cluster up local      # create or update everything, then test it
-./cluster check local   # sandboxes, permission rules, and one ticket through the factory
-./cluster open local    # Temporal's own screen
-./cluster jira local    # what the Jira login in .env may do; it only reads
-./cluster down local    # stop; the data is kept
+git clone https://github.com/sis-factory/sis-factory.git rattle-factory
+cd rattle-factory/3d-view
+npm ci && npm run dev
 ```
 
-Locally, saving a Python file restarts the programs that use it within a few seconds. Run `up` again
-after changing packages, `.env` or anything in `kubernetes/`. `./cluster up local --no-reload` runs the
-built image, as test and staging do.
+Open <http://localhost:5173>. Drag to orbit, click a robot to read its log, and answer the ones with a **?**.
 
-To try it as a person, run `./cluster open local` and link a made-up account at
-<http://localhost:8090/link>.
+| Zoom in on the locked sandboxes | Help a robot that got stuck |
+|:---:|:---:|
+| <img src="docs/images/3d-sandboxes.webp" alt="Close-up of the 3D floor: robots in the glowing sandbox block, with a dashed line from a stuck one back to Jira"> | <img src="docs/images/3d-question.webp" alt="A robot's panel: its steps, spend and log, and the question it asks a person"> |
 
-Needs `podman`, `kind`, `kubectl`, `helm`, `openssl`, `curl` and `bzip2`. On a Mac with Homebrew, missing ones
-are installed after asking.
+## 🚀 Run it
 
-**Windows:** use WSL 2, with the project in a folder inside WSL such as `~/software-factory`, not under
-`/mnt/c`. Install the tools inside WSL. If systemd is off, the script says how to turn it on.
-
-`test` and `staging` work the same way. For now each is a separate cluster on this computer, with the
-fake Jira.
-
-## Settings
-
-Locally they are in the file `.env` (see `.env.example`); run `./cluster up local` after a change.
-Test and staging keep them in OpenBao:
+The whole factory, on your own computer (**a Mac for now**, see below). **No API key, no Jira, no GitHub account:** stand-ins play those parts.
 
 ```sh
-./cluster set test ANTHROPIC_API_KEY      # asks for the value and doesn't show it
-./cluster set staging ARCHITECT_MODEL     # cheap or high
+git clone https://github.com/sis-factory/sis-factory.git rattle-factory
+cd rattle-factory
+./cluster up local
 ```
 
-There are two model levels: `cheap` is Claude Haiku and `high` is Claude Sonnet. Nothing bigger can be
-chosen. Without a Claude key the sample agents are used. With one, ticket text is sent to Claude, and
-source code only where a team allows it (see "How code is written"). `CODER_MODEL` sets the coding
-agent's model in the same way.
-
-Passwords that the clusters make up for themselves (Postgres, the fake Jira) and OpenBao's unseal key
-are Kubernetes secrets, not in OpenBao.
-
-## How each team works
-
-Set this under `teams` in `kubernetes/environments/demo.yaml`, then run `./cluster up`. A project, which
-is one team with one repository, can differ through its own `rules`.
-
-- `epics_into_features` (false): split an epic into features first, then each feature into stories.
-  Jira needs a Feature type between Epic and Story for this.
-- `stories_into_tasks` (true): if false, the label `ai` starts work on the whole story at once, with no
-  design to approve. Only an architect can start it.
-- `max_cost_high` (5) and `max_cost_cheap` (1): US dollars for one ticket in total. The first holds once
-  the high model is involved, the second if only the cheap one is used. It is worked out from Claude's
-  list prices, which are in `connectors/claude_planner.py`.
-
-## How code is written
-
-1. An architect approves tasks. One starts as soon as everything it needs is merged.
-2. The agent gets the task, the design and the files of the story's branch, and returns changed files. It
-   works outside the sandbox and has no tools.
-3. `decisions/coding.py` refuses a change that edits existing tests or how they run, contains something
-   like a key, or is too large. Such a change never runs.
-4. The project's tests run in a new sandbox, which is then deleted. Only the result and the last lines of
-   output come back. gVisor gives each sandbox a kernel of its own and no network card. If a sandbox does
-   have a network, nothing runs in it. `./cluster up` installs a fixed version of gVisor and checks the
-   download.
-5. If that fails, the agent gets one more try. After that a person is asked.
-6. The change becomes the branch `task/<story>-<number>` and a pull request into the story's branch. This
-   needs the write access of the person who ordered the work.
-
-Source code is sent to Claude only where `code_to_claude: true` is set for the team or project. The
-usual value is false; only the made-up demo shop has it on. A repository may have at most 300 files and
-300 KB for now, and tests run with Python and pytest only (`sandbox/Containerfile`).
-
-With a Claude key in `.env`, `./cluster up local` and `./cluster check local` use the real agents, which
-costs money each time. One run cost $0.05.
-
-## Branches and order
-
-`feature/<key>` for an epic or feature, `story/<key>` for a story, and `task/<key>-<number>` for a task,
-each merged into the branch above it.
-Which ticket waits for which is read from the "is blocked by" links in Jira; change them there.
-
-The factory sets a ruleset called `software-factory` on each repository: the main branch and all
-`feature/` and `story/` branches need a pull request with one approval and the check `factory/order`. This applies to
-everyone's pull requests, also those that have nothing to do with the factory. They pass at once, but
-wait while the factory is down. Repository admins can merge regardless.
-
-## After an outage
-
-The factory notices when it was down for more than a minute and reads Jira once. If Jira couldn't reach
-it although it was running, have it read the last hours: `./cluster catch-up test 3`.
-
-## Test it
+This builds a small Kubernetes cluster, tries to break out of its own sandboxes, checks the permission rules,
+and takes one demo ticket all the way to a merged pull request. Then:
 
 ```sh
-uv run pytest
-uv run ruff check . && uv run mypy && uv run lint-imports
+./cluster open local    # watch the workflows
+./cluster down local    # stop; your data is kept
 ```
 
-Tests of the Postgres parts run when `FACTORY_TEST_DATABASE_URL` is set, and are skipped otherwise.
+**Want real AI?** Copy `.env.example` to `.env`, add your `ANTHROPIC_API_KEY`, and run `up` again. It uses Claude
+Haiku and Sonnet. This costs a few cents each time.
 
-## Folders
+<details>
+<summary><b>What you need, and where it was tested</b></summary>
 
-Every folder may use `contracts/` and `decisions/`. Only `apps/` connects the others.
+<br>
 
-- `contracts/` states, records and interfaces, also published as JSON Schema
-- `decisions/` the rules, with example files that the Rattle version must also pass
-- `gateway/` receives webhooks
-- `security/` signature checks, OpenBao, and the page for linking a Jira account
-- `orchestrator/` the Temporal workflow and the log
-- `connectors/` Jira, GitHub, the Claude agents, and the stand-ins for Entra and the agents
-- `apps/` the programs that run
-- `sandbox/` the image in which AI-written code is tested
-- `rattle/` the permission rules in Rattle, proven, and asked together with the Python ones
-- `kubernetes/` the Helm chart and settings for each environment
-- `tests/` one folder for each of the above
+`podman`, `kind`, `kubectl`, `helm`, `openssl`, `curl` and `bzip2`. On a Mac with Homebrew, the script offers to
+install what's missing. On Windows, use WSL 2 and keep the project inside WSL, not under `/mnt/c`.
+
+| Computer | Tested? |
+|---|---|
+| Mac with Apple chip | ✅ Yes, with real Claude and with the stand-ins |
+| Linux (Ubuntu 24.04, x86-64 and ARM) | ❌ Not working yet: it installs, but the sandboxes don't start. Being fixed |
+| Windows with WSL 2 | ❔ Never tested |
+| Mac with Intel chip | ❔ Never tested |
+
+</details>
+
+## 🧠 How it works
+
+```mermaid
+flowchart LR
+    J["🎫 Jira ticket<br/>label: ai"] --> D["📐 AI drafts<br/>a design"]
+    D -- "has questions" --> Q["🙋 You answer"]
+    Q --> D
+    D --> A{"🧑‍⚖️ You approve?"}
+    A -- "changes" --> D
+    A -- "yes" --> C["🤖 AI writes<br/>one small change"]
+    C --> R["🚧 Rule check<br/>no keys, no edited tests"]
+    R --> S["🔒 Sandbox<br/>runs the tests"]
+    S -- "failed: one more try" --> C
+    S -- "passed" --> L["🔑 Two locks<br/>Python + Rattle"]
+    L --> P["🔀 Pull request"]
+    P --> M["🧑‍💻 You review<br/>and merge"]
+```
+
+You steer it from the ticket:
+
+| You write | It does |
+|---|---|
+| `@ai approve 1-2` | Builds tasks 1 and 2, and leaves the rest |
+| `@ai changes use cents, not floats` | Goes back and fixes the design |
+| `@ai stop` / `@ai resume` | Takes a break, then goes on |
+| `@ai cancel` | Stops. You can reopen it later |
+
+Laptop died halfway? The work is saved and goes on where it stopped.
+
+## 🛡️ The nerdy security bit
+
+- **The sandbox is boring on purpose.** [gVisor](https://gvisor.dev) gives it a kernel of its own and no network
+  card. The runner looks for one anyway, and refuses to work if it finds it. The AI itself runs outside.
+- **The AI has no tools.** It gets files and returns files. It can't run commands.
+- **It can't cheat on tests.** A change that edits existing tests, or contains something that looks like a key, never runs.
+- **The proof gets proven again.** GitHub rebuilds it from scratch on every change, then compares Rattle with
+  Python in all **18,063,360** cases. We also planted bugs on purpose, and the proof refused them.
+
+> [!NOTE]
+> "Proven" covers the permission rules and nothing else. Passing questions to them and reading the answers is
+> tested, not proven. Rattle is a research preview that its makers don't recommend for production.
+
+## 🧪 What's real and what's not
+
+This is early. It's fun to play with and **not ready for production**.
+
+| ✅ Works today | 🎭 Stand-in for now | 🔜 Not built yet |
+|---|---|---|
+| Planning, questions, approvals | Jira: the real connector is written, but has never talked to the real Jira | 3D view of the live factory |
+| Coding in a locked sandbox | GitHub: same story | Teams bot |
+| Pull requests in the right order | Sign-in: people and roles come from a file | Promote screen for test and staging |
+| Permissions checked twice | AI: sample agents, until you add a key | Fixes after a code review |
+| Spending limits, full audit log | | Several tasks at once, languages other than Python |
+
+## 🤝 Come break it
+
+- 🐛 Found a way out of the sandbox, or past the locks? That's the best kind of
+  [issue](../../issues).
+- 🎨 Into Three.js? Wiring the [3D view](3d-view) to the live factory is wide open.
+- 📖 Curious? Start with the [guide](docs/guide.md), then the [plan with all 34 states](docs/plan.md).
+- ⭐ Like where it's going? A star helps other people find it.
+
+Not affiliated with Anthropic, who make Rattle and Claude.
+
+**Licence:** not chosen yet for the project, so for now you may look but not reuse. The 3D view is
+[MIT](3d-view/LICENSE), and the built Rattle program has [its own](rattle/built/LICENSE).

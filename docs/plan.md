@@ -1,4 +1,4 @@
-# Software factory: Jira-driven, Entra-governed, sandboxed
+# Rattle Factory: Jira-driven, Entra-governed, sandboxed
 
 ## Decisions I need from you
 1. **Rattle build machine.** Solved: it runs on this Mac, in its own Podman machine, with a prebuilt compiler. Podman runs one machine at a time, so using it means pausing the factory.
@@ -41,7 +41,12 @@ Anyone can clone the repository, run `./cluster up local` and get a working demo
 8. Tested on clean machines: Apple Mac, Linux, and Windows with WSL. The README says which ones were really tested.
 9. You choose the licence. Demo mode works without any keys or accounts.
 
-The biggest unknown is answered: a Rattle program runs inside the factory's cluster on this Mac, with the emulator that Podman's machine already has. It isn't tested on other computers. Until point 2 is done, the finished program is kept in `rattle/built/`. Nothing is pushed or published without your OK.
+Status on 20 December 2026:
+- Done: 1 and 4. GitHub proves the rules from scratch in about 12 minutes and gets exactly the stored program.
+- Mostly done: 5 (`./cluster prove` says when memory is too small; a full proof inside that container is untested), 6 (the emulator is checked for, not installed) and 7 (Homebrew on a Mac only).
+- 8: tested on this Mac. On clean Linux machines at GitHub everything starts except the gVisor sandboxes; the cause is being looked for. Windows with WSL is untested.
+- Open: 2, 3 and 9. Until 2 is done, the finished program is kept in `rattle/built/`. Images aren't published without your OK, and the licence is your choice.
+- The 3D view is back as a demo with made-up tickets in `3d-view/`. It isn't connected to the running factory yet.
 
 ## State tree (for your approval)
 Drawn as a diagram: https://claude.ai/artifact/Ekc3T1vpJMA5pbdRWvuFwh
