@@ -278,6 +278,16 @@ up() {
   load "$box"
   say "Factory"
   kubectl create namespace factory --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  # Kubernetes gives every new namespace a "default" account, sometimes just before Helm would. So both
+  # are made here first, and handed over to Helm.
+  kubectl create namespace factory-sandboxes --dry-run=client -o yaml | kubectl apply -f - >/dev/null 2>&1
+  until kubectl -n factory-sandboxes get serviceaccount default >/dev/null 2>&1; do sleep 0.5; done
+  local thing
+  for thing in namespace/factory-sandboxes serviceaccount/default; do
+    kubectl -n factory-sandboxes label "$thing" app.kubernetes.io/managed-by=Helm --overwrite >/dev/null
+    kubectl -n factory-sandboxes annotate "$thing" meta.helm.sh/release-name=factory \
+      meta.helm.sh/release-namespace=factory --overwrite >/dev/null
+  done
   make_secrets
   local version=""
   if [ "$env" = local ]; then version="$(settings_from_env_file)"; fi
