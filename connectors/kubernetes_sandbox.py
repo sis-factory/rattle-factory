@@ -102,6 +102,8 @@ class KubernetesSandbox:
         ends = [c.get("state", {}).get("terminated") for c in status.get("containerStatuses", [])]
         if not ends or not ends[0]:
             raise RuntimeError(f"the sandbox {name} ended early: {status.get('reason')}")
+        if ends[0].get("reason") in {"StartError", "ContainerCannotRun"}:
+            raise RuntimeError(f"the sandbox {name} couldn't start: {ends[0].get('message')}")
         if ends[0]["exitCode"] == _HAS_NETWORK:
             raise AgentFailed(
                 "The sandbox has a network, so I ran nothing in it. An admin has to set"

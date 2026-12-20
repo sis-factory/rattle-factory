@@ -80,6 +80,13 @@ async def test_a_pod_that_was_thrown_out_is_not_a_test_result():
     assert cluster.deleted
 
 
+async def test_a_sandbox_that_cannot_start_says_why():
+    cluster = Cluster(ended(128, reason="StartError", message="no such runtime"))
+    with pytest.raises(RuntimeError, match="no such runtime"):
+        await sandbox(cluster).run({}, ["pytest"], 60)
+    assert cluster.deleted
+
+
 async def test_nothing_runs_in_a_sandbox_with_a_network():
     cluster = Cluster(ended(97))
     with pytest.raises(AgentFailed, match="has a network"):
