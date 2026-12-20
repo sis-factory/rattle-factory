@@ -39,13 +39,13 @@ Anyone can clone the repository, run `./cluster up local` and get a working demo
 6. ARM computers are recognised and x86-64 emulation is set up by itself. Check whether the finished programs need AVX2.
 7. Missing tools are offered for installation, after asking.
 8. Tested on clean machines: Apple Mac, Linux, and Windows with WSL. The README says which ones were really tested.
-9. You choose the licence. Demo mode works without any keys or accounts.
+9. The licence is MIT. Demo mode works without any keys or accounts.
 
 Status on 20 December 2026:
 - Done: 1 and 4. GitHub proves the rules from scratch in about 12 minutes and gets exactly the stored program.
 - Mostly done: 5 (`./cluster prove` says when memory is too small; a full proof inside that container is untested), 6 (the emulator is checked for, not installed) and 7 (Homebrew on a Mac only).
 - 8: tested on this Mac. On clean Linux machines at GitHub everything starts except the gVisor sandboxes; the cause is being looked for. Windows with WSL is untested.
-- Open: 2, 3 and 9. Until 2 is done, the finished program is kept in `rattle/built/`. Images aren't published without your OK, and the licence is your choice.
+- Open: 2 and 3. Until 2 is done, the finished program is kept in `rattle/built/`. Images aren't published without your OK.
 - The 3D view is back as a demo with made-up tickets in `3d-view/`. It isn't connected to the running factory yet.
 
 ## State tree (for your approval)

@@ -2,6 +2,7 @@
 name = "rattle-factory"
 version = "0.1.0"
 description = "Jira-driven, Entra-governed software factory"
+license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "anthropic>=2.23.0",

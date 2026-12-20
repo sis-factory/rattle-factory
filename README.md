@@ -6,6 +6,7 @@
 
 [![Checks](../../actions/workflows/checks.yml/badge.svg?branch=main)](../../actions/workflows/checks.yml)
 [![Rattle: proven permission rules](https://img.shields.io/badge/Rattle-proven_permission_rules-f7768e)](rattle/permissions/src/main.rt)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-bb9af7)](LICENSE)
 ![Python 3.15](https://img.shields.io/badge/Python-3.15-3776AB?logo=python&logoColor=white)
 ![Runs on your laptop](https://img.shields.io/badge/runs_on-your_laptop-9ece6a)
 
@@ -150,5 +151,5 @@ This is early. It's fun to play with and **not ready for production**.
 
 Not affiliated with Anthropic, who make Rattle and Claude.
 
-**Licence:** not chosen yet for the project, so for now you may look but not reuse. The 3D view is
-[MIT](3d-view/LICENSE), and the built Rattle program has [its own](rattle/built/LICENSE).
+**Licence:** [MIT](LICENSE). The 3D view comes from an earlier project with [its own MIT notice](3d-view/LICENSE), and
+the built Rattle program contains parts of Rattle, under [their licence](rattle/built/LICENSE).
