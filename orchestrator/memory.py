@@ -12,17 +12,6 @@ create table if not exists orchestrator.memory (
 """
 
 
-class InProcessMemory:
-    def __init__(self) -> None:
-        self.saved: dict[str, str] = {}
-
-    async def save(self, key: str, text: str) -> None:
-        self.saved[key] = text
-
-    async def load(self, key: str) -> str | None:
-        return self.saved.get(key)
-
-
 class PostgresMemory:
     def __init__(self, pool: AsyncConnectionPool) -> None:
         self._pool = pool

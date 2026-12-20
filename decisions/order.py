@@ -6,8 +6,9 @@ A task has ``task/<story>-<number>``, and ``-<attempt>`` behind it from the seco
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
+from contracts.models import Project, WorkRules
 from contracts.states import ItemKind
 
 CHECK = "factory/order"
@@ -47,3 +48,12 @@ def may_merge(base: str, right_base: str, waits_for: Sequence[str]) -> tuple[boo
     if waits_for:
         return False, f"Must be merged first: {', '.join(waits_for)}"
     return True, "Everything before this is merged"
+
+
+def project_of(key: str) -> str:
+    """PAY for PAY-12."""
+    return key.rsplit("-", 1)[0]
+
+
+def rules_of(projects: Mapping[str, Project], key: str) -> WorkRules:
+    return projects[project_of(key)].rules

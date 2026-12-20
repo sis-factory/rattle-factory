@@ -9,8 +9,9 @@ from contracts.models import ParseProblem, Project, Source
 from contracts.states import Event, ItemKind
 from gateway.app import MAX_BODY, Dispatcher, create_app
 from gateway.catch_up import catch_up
-from gateway.inbox import MemoryInbox, PostgresInbox
+from gateway.inbox import PostgresInbox
 from gateway.jira_events import Ignored, plain_text, translate
+from tests.stand_ins import MemoryInbox
 
 PROJECTS = {"PAY": Project(team="pay", repo="shop")}
 

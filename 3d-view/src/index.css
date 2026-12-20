@@ -1,6 +1,4 @@
-/* The dashboard's console look (after AWS Cloudscape) in its dark mode, so the 3D view reads as part of the same product: Open Sans,
-   the same header, flat containers, one blue for links and actions, sentence-case labels. Every text colour here is WCAG AA (4.5:1) or
-   better on the surfaces it sits on. The scene itself keeps its stage colours: they are the legend for the robots. */
+/* Every text colour here is WCAG AA (4.5:1) or better on the surfaces it sits on. */
 :root {
   color-scheme: dark;
   --page: #0f141a; --surface: #161d26; --surface-2: #1b232d; --field: #232b37;
@@ -29,19 +27,14 @@ b { font-weight: 700; }
 .brand { color: #fff !important; font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
 .brand span { font-weight: 400; color: var(--muted); }
 .brand:hover { text-decoration: none !important; }
-.crumb { color: var(--muted); padding-left: 12px; border-left: 1px solid var(--border); white-space: nowrap; }
+
 .env { padding: 0 8px; border-radius: var(--radius); font-size: 12px; font-weight: 700; line-height: 20px; background: var(--border); color: #fff; text-transform: capitalize; }
-.env.production { background: var(--danger); }
+
 .env.demo { background: var(--warning); color: var(--page); text-transform: none; }
 .search { height: 32px; width: min(300px, 28vw); padding: 0 10px; border: 1px solid #656871; border-radius: var(--radius-sm); background: var(--field);
   color: #fff; font: inherit; }
 .search::placeholder { color: var(--faint); }
-.status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: #fff; }
-.status i { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
-.status.connected i { background: var(--success); } .status.disconnected i { background: var(--error); }
-.status small { color: var(--faint); font-size: 12px; }
-.who { color: var(--muted); font-size: 13px; white-space: nowrap; } .who b { color: #fff; font-weight: 600; } .who.local { color: #fbd332; }
-.ext { color: var(--muted) !important; } .ext:hover { color: #fff !important; text-decoration: none; }
+
 
 /* ---------------------------------------------------------------- toolbar: counts by stage and the view controls */
 .toolbar { position: fixed; top: 56px; left: 16px; right: 16px; z-index: 5; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
@@ -63,7 +56,6 @@ button.stat { cursor: pointer; } button.stat:hover { border-color: var(--accent)
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--page); }
 .btn.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn.primary.danger:hover { background: #b80d0d; border-color: #b80d0d; }
-.btn.link { border-color: transparent; background: transparent; }
 .btn.wide { width: 100%; height: 36px; }
 .btn:disabled { background: var(--field); border-color: var(--border); color: var(--faint); cursor: default; }
 .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
@@ -73,30 +65,14 @@ button.stat { cursor: pointer; } button.stat:hover { border-color: var(--accent)
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
 .floor { position: fixed; inset: 0; }
 .hint { position: fixed; bottom: 16px; left: 16px; z-index: 2; padding: 6px 12px; font-size: 12px; color: var(--faint); }
-.empty-state { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; max-width: 440px; padding: 20px 24px; text-align: center; }
-.empty-state b { color: #fff; } .empty-state p { margin: 8px 0 0; color: var(--muted); }
-.stale { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 6; padding: 8px 16px; font-size: 13px; color: var(--body);
-  border-left: 4px solid var(--error); }
-.intake { position: fixed; top: var(--top); left: 50%; transform: translateX(-50%); z-index: 3; width: min(480px, calc(100vw - 32px)); padding: 12px 16px;
-  display: flex; flex-direction: column; gap: 4px; font-size: 13px; border-left: 4px solid var(--warning); }
-.list .intake { position: static; transform: none; width: auto; margin: 12px 0 4px; box-shadow: none; }
-.intake b { color: #fff; } .intake span { color: var(--body); } .intake small { color: var(--faint); font-size: 12px; }
-.teams { position: fixed; top: var(--top); left: 16px; z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; min-width: 188px;
-  max-height: 50vh; overflow-y: auto; }
-.teams h2 { margin: 0 8px 6px; font-size: 14px; color: #fff; }
-.teams a { padding: 4px 8px; border-radius: var(--radius-sm); color: var(--body); }
-.teams a small { display: block; color: var(--faint); font-size: 12px; }
-.teams a.on { color: var(--accent); font-weight: 700; background: var(--accent-soft); }
-.teams a:hover { text-decoration: none; background: var(--surface-2); }
 
 /* ---------------------------------------------------------------- the task panel */
 .panel { position: fixed; top: var(--top); right: 16px; bottom: 16px; z-index: 4; width: 400px; padding: 20px; display: flex; flex-direction: column; overflow-y: auto; }
 .close { position: absolute; top: 12px; right: 14px; background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; }
 .close:hover { color: #fff; }
 .panel h3 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 700; color: #fff; }
-.panel h3:focus { outline: none; } /* focused only so screen readers start there */
 .panel .sub { margin: 2px 0 12px; color: var(--muted); }
-.panel .links { display: flex; gap: 16px; margin: -6px 0 14px; }
+
 .steps { display: flex; gap: 3px; margin-bottom: 14px; }
 .step { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .step i { height: 4px; border-radius: 2px; background: var(--divider); }
@@ -105,41 +81,21 @@ button.stat { cursor: pointer; } button.stat:hover { border-color: var(--accent)
 @keyframes blink { to { opacity: .45; } }
 .step small { font-size: 10px; letter-spacing: -.01em; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .step.on small { color: var(--body); }
-.lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
-.lane { flex: 1; padding: 6px 8px; border: 1px solid var(--divider); border-radius: var(--radius-sm); background: var(--surface-2); font-size: 12px; line-height: 16px; }
-.lane b { color: var(--body); font-weight: 600; }
-.lane span { color: var(--faint); }
-.lane b::after { content: ' · '; color: var(--faint); font-weight: 400; }
-.lane.on { border-color: var(--accent); background: var(--accent-soft); } .lane.on b { color: #fff; }
-.control { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+
 .panel dl { margin: 0 0 12px; display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; }
 .panel dt { color: var(--muted); } .panel dd { margin: 0; text-align: right; color: #fff; }
-.panel dt[title] { text-decoration: underline dotted var(--border); text-underline-offset: 3px; cursor: help; }
-.panel dd.note { text-align: left; color: var(--error); white-space: pre-wrap; word-break: break-word; }
-.panel dd.keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
-.budget { height: 4px; border-radius: 2px; background: var(--divider); margin: -4px 0 14px; overflow: hidden; }
-.budget i { display: block; height: 100%; transition: width .4s; }
-.tabs { display: flex; margin-bottom: 8px; border-bottom: 1px solid var(--divider); }
-.tabs button { flex: 1; padding: 8px 4px 6px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: 700 13px var(--font); cursor: pointer; }
-.tabs button:hover { color: #fff; }
-.tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+
 .logs { flex: 1; min-height: 72px; overflow-y: auto; margin-bottom: 12px; padding: 8px 10px; border: 1px solid var(--divider); border-radius: var(--radius-sm);
   background: var(--page); font: 12px/1.6 var(--mono); color: var(--body); }
 .logs .ts { color: var(--faint); margin-right: 8px; }
 .logs .src { display: inline-block; min-width: 64px; margin-right: 8px; font-weight: 700; }
-.logs .empty { color: var(--faint); font-style: italic; }
-.msg { margin-bottom: 8px; padding: 6px 10px; border-radius: var(--radius-sm); font: 13px/1.5 var(--font); background: var(--surface-2); }
-.msg small { display: block; color: var(--faint); font-size: 12px; margin-bottom: 2px; }
-.msg.agent { border-left: 3px solid var(--warning); } .msg.human { border-left: 3px solid var(--success); }
-.howto { margin: 0 0 12px; font-size: 12px; color: var(--faint); }
-.howto code, .panel code { font: 12px var(--mono); color: #fff; background: var(--field); padding: 1px 5px; border-radius: 4px; }
+
 .answer { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .answer .question { max-height: 96px; overflow: auto; padding: 6px 10px; border-left: 3px solid var(--warning); background: var(--surface-2); color: #fff;
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0; white-space: pre-wrap; word-break: break-word; }
 .answer textarea { resize: vertical; padding: 8px 10px; border: 1px solid #8c8c94; border-radius: var(--radius-sm); background: var(--page); color: #fff; font: inherit; }
 .answer textarea::placeholder { color: var(--faint); }
 .answer textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.answer .ok { color: var(--success); font-size: 13px; } .answer .err { color: var(--error); font-size: 13px; white-space: pre-wrap; }
 
 /* ---------------------------------------------------------------- labels over the robots */
 .tag { display: flex; gap: 6px; align-items: center; padding: 1px 8px; border: 1px solid; border-radius: var(--radius); background: rgba(15,20,26,.88);
@@ -152,7 +108,7 @@ button.stat { cursor: pointer; } button.stat:hover { border-color: var(--accent)
 
 /* ---------------------------------------------------------------- list view: every task as a table */
 .list { position: fixed; top: var(--top); left: 16px; right: 432px; bottom: 16px; z-index: 1; overflow: auto; padding: 4px 16px 16px; }
-.list.full { right: 16px; } .list.beside { left: 220px; }
+.list.full { right: 16px; }
 .list p { margin: 12px 0; color: var(--muted); }
 .list table { width: 100%; border-collapse: collapse; }
 .list th { position: sticky; top: -4px; padding: 10px 8px; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--muted); font-weight: 700; text-align: left; }
@@ -168,7 +124,6 @@ button.stat { cursor: pointer; } button.stat:hover { border-color: var(--accent)
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
 @media (max-width: 900px) {
-  .crumb, .who, .status small { display: none; }
   .panel { left: 16px; width: auto; }
-  .list { right: 16px; } .list.beside { left: 16px; } .teams { display: none; }
+  .list { right: 16px; }
 }

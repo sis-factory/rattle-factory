@@ -19,7 +19,8 @@ from contracts.models import (
     WorkRules,
 )
 from contracts.ports import AgentFailed
-from orchestrator.budget import MemorySpending, TicketBudget
+from orchestrator.budget import TicketBudget
+from tests.stand_ins import MemorySpending
 
 EPIC = ItemRef(kind="epic", team="pay", repo="shop", jira_key="PAY-1")
 STORY = ItemRef(kind="story", team="pay", repo="shop", jira_key="PAY-2", parent_key="PAY-1")

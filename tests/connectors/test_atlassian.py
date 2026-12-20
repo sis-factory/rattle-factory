@@ -10,7 +10,7 @@ from apps.fake_jira import CLOUD_ID, FakeJira
 from connectors.atlassian import Atlassian, AtlassianApp, JiraAccess
 from contracts.models import JiraGrant
 from contracts.ports import NotLinked, SignInFailed
-from security.openbao import MemoryPeople
+from tests.stand_ins import MemoryPeople
 
 APP = AtlassianApp(
     "id", "secret", CLOUD_ID, "http://link/link/done", "http://jira", "http://jira", "http://jira"

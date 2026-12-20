@@ -28,20 +28,68 @@ from connectors.rattle_rules import RattleRules
 from connectors.sample_coder import SampleCoder
 from connectors.sample_planner import SamplePlanner
 from contracts.models import Project
-from contracts.ports import CodeHost, Coder, Planner
+from contracts.ports import (
+    CodeHost,
+    Coder,
+    Directory,
+    EventStore,
+    Memory,
+    PermissionRules,
+    PersonalAccess,
+    Planner,
+    Sandbox,
+    SignalSender,
+    Spending,
+    TicketSource,
+)
 from gateway.catch_up import keep_up
 from gateway.inbox import PostgresInbox
+from orchestrator.access import Access
 from orchestrator.activities import Activities
 from orchestrator.budget import PostgresSpending
 from orchestrator.client import TASK_QUEUE, TemporalSignals
+from orchestrator.coding import Coding
 from orchestrator.memory import PostgresMemory
+from orchestrator.order import OrderKeeper
 from orchestrator.order_workflow import OrderWorkflow
 from orchestrator.store import PostgresEventStore
 from orchestrator.workflow import TicketWorkflow
 from security.openbao import OpenBaoPeople
 
 
-def build_worker(client: Client, activities: Activities, task_queue: str = TASK_QUEUE) -> Worker:
+def connect(
+    *,
+    tickets: TicketSource,
+    personal: PersonalAccess,
+    directory: Directory,
+    rules: PermissionRules,
+    events: EventStore,
+    memory: Memory,
+    spending: Spending,
+    signals: SignalSender,
+    planner: Planner,
+    coder: Coder,
+    code: CodeHost,
+    sandbox: Sandbox,
+    projects: Mapping[str, Project],
+    link_url: str,
+) -> tuple[Access, Activities, Coding]:
+    """Gives each part only what it needs."""
+    order = OrderKeeper(tickets, code, events, projects, signals)
+    access = Access(tickets, personal, directory, rules, order, projects, link_url)
+    return (
+        access,
+        Activities(
+            access, personal, tickets, events, planner, signals, memory, order, spending, projects
+        ),
+        Coding(access, code, coder, sandbox, signals, spending, projects),
+    )
+
+
+def build_worker(
+    client: Client, parts: tuple[Access, Activities, Coding], task_queue: str = TASK_QUEUE
+) -> Worker:
+    access, tickets, coding = parts
     return Worker(
         client,
         task_queue=task_queue,
@@ -49,25 +97,25 @@ def build_worker(client: Client, activities: Activities, task_queue: str = TASK_
         max_heartbeat_throttle_interval=timedelta(seconds=3),
         workflows=[TicketWorkflow, OrderWorkflow],
         activities=[
-            activities.load,
-            activities.record,
-            activities.check,
-            activities.reply,
-            activities.labels,
-            activities.create_story,
-            activities.plan,
-            activities.review_reopening,
-            activities.background,
-            activities.save,
-            activities.notify,
-            activities.set_order,
-            activities.look_at_order,
-            activities.open_branch,
-            activities.recheck,
-            activities.keep_order,
-            activities.write_code,
-            activities.test_code,
-            activities.open_pull,
+            tickets.load,
+            tickets.record,
+            access.check,
+            tickets.reply,
+            tickets.labels,
+            tickets.create_story,
+            tickets.plan,
+            tickets.review_reopening,
+            tickets.background,
+            tickets.save,
+            tickets.notify,
+            tickets.set_order,
+            tickets.look_at_order,
+            tickets.open_branch,
+            tickets.recheck,
+            tickets.keep_order,
+            coding.write_code,
+            coding.test_code,
+            coding.open_pull,
         ],
     )
 
@@ -136,24 +184,26 @@ async def main() -> None:
             settings.sandbox_runtime,
         )
         rules = RattleRules([settings.rules_program])
-        activities = Activities(
-            tickets=JiraTickets(http),
-            access=JiraAccess(
-                Atlassian(person_http, settings.atlassian_app),
-                OpenBaoPeople(settings.openbao(bao_http)),
-            ),
+        tickets = JiraTickets(http)
+        personal = JiraAccess(
+            Atlassian(person_http, settings.atlassian_app),
+            OpenBaoPeople(settings.openbao(bao_http)),
+        )
+        parts = connect(
+            tickets=tickets,
+            personal=personal,
             directory=FileDirectory.load(Path(settings.people_file)),
-            events=events,
-            planner=planner,
-            signals=signals,
-            code=code,
-            coder=coder,
-            sandbox=sandbox,
             rules=rules,
+            events=events,
             memory=memory,
-            link_url=settings.link_url,
-            projects=settings.projects,
             spending=spending,
+            signals=signals,
+            planner=planner,
+            coder=coder,
+            code=code,
+            sandbox=sandbox,
+            projects=settings.projects,
+            link_url=settings.link_url,
         )
         inbox = PostgresInbox(pool)
         await inbox.prepare()
@@ -162,7 +212,7 @@ async def main() -> None:
         )
         protecting = asyncio.create_task(protect(code, settings.projects))
         sweeping = asyncio.create_task(sweep(sandbox))
-        async with build_worker(client, activities):
+        async with build_worker(client, parts):
             await stop.wait()
         catching_up.cancel()
         protecting.cancel()

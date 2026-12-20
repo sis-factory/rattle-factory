@@ -1,10 +1,5 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
-import { TERMINAL, emptyState, type Stage } from './events'
-import { reduce } from './reducer'
-import { tick } from './simulator'
-import { STAGE_COLOR } from './layout'
-import { LABEL } from './labels'
-import { MENTION } from './config'
+import { useEffect, useState } from 'react'
+import { STAGES, answer, cancel, isOver, tick, type Stage, type Task, type Tasks } from './factory'
 import DetailPanel from './DetailPanel'
 import Dialog from './Dialog'
 import Scene from './Scene'
@@ -20,19 +15,16 @@ const WEBGL = (() => {
 
 /** A demo: every ticket in it is made up. It isn't connected to a running factory yet. */
 export default function App() {
-  const [state, dispatch] = useReducer(reduce, emptyState)
+  const [all, setAll] = useState<Tasks>({})
   const [selected, setSelected] = useState<string | null>(null)
   const [topDown, setTopDown] = useState(false)
   const [list, setList] = useState(!WEBGL)
   const [query, setQuery] = useState('')
   const [stopping, setStopping] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const stateRef = useRef(state)
-  useEffect(() => { stateRef.current = state }, [state])
 
   useEffect(() => {
-    let seq = 0
-    const id = setInterval(() => tick(stateRef.current, Math.random, Date.now(), seq++).forEach(dispatch), TICK_MS)
+    const id = setInterval(() => setAll((before) => tick(before, Date.now())), TICK_MS)
     return () => clearInterval(id)
   }, [])
   useEffect(() => {
@@ -49,18 +41,19 @@ export default function App() {
     return () => removeEventListener('keydown', onKey)
   }, [])
 
-  const tasks = Object.values(state.tasks)
-    .filter((t) => `${t.jiraKey} ${t.title} ${LABEL[t.stage]}`.toLowerCase().includes(query.toLowerCase()))
-  const onFloor = tasks.filter((t) => !TERMINAL.has(t.stage) || t.stage === 'pr_opened' || now - t.updatedAt < LINGER_MS)
-  const counts = (Object.keys(LABEL) as Stage[]).map((s) => [s, tasks.filter((t) => t.stage === s).length] as const).filter(([, n]) => n > 0)
+  const change = (id: string, how: (t: Task) => Task) => setAll((before) => ({ ...before, [id]: how(before[id]) }))
+  const tasks = Object.values(all)
+    .filter((t) => `${t.id} ${t.title} ${STAGES[t.stage].label}`.toLowerCase().includes(query.toLowerCase()))
+  const onFloor = tasks.filter((t) => !isOver(t) || now - t.updatedAt < LINGER_MS)
+  const counts = (Object.keys(STAGES) as Stage[]).map((s) => [s, tasks.filter((t) => t.stage === s).length] as const).filter(([, n]) => n > 0)
   const spend = tasks.reduce((sum, t) => sum + t.costUsd, 0)
-  const open = selected ? state.tasks[selected] : undefined
-  const showStage = (stage: Stage) => { setQuery(LABEL[stage]); setList(true) }
+  const open = selected ? all[selected] : undefined
+  const showStage = (stage: Stage) => { setQuery(STAGES[stage].label); setList(true) }
 
   return (
     <>
       <header className="topbar">
-        <span className="brand">Software <span>Factory</span></span>
+        <span className="brand">Rattle <span>Factory</span></span>
         <span className="env demo">Demo: made-up tickets</span>
         <span className="spacer" />
         <input className="search" type="search" value={query} placeholder="Find a ticket, title or stage" aria-label="Find tasks"
@@ -70,7 +63,7 @@ export default function App() {
         <div className="stats" aria-label="Tasks by stage">
           {counts.map(([s, n]) => (
             <button key={s} className="stat" onClick={() => showStage(s)}>
-              <i className="dot" style={{ color: STAGE_COLOR[s] }} aria-hidden="true" />{LABEL[s]}<b>{n}</b>
+              <i className="dot" style={{ color: STAGES[s].color }} aria-hidden="true" />{STAGES[s].label}<b>{n}</b>
             </button>
           ))}
           <span className="stat">Spend<b>${spend.toFixed(2)}</b></span>
@@ -82,18 +75,18 @@ export default function App() {
       </div>
       {open && (
         <DetailPanel task={open} now={now} onStop={() => setStopping(open.id)} onClose={() => setSelected(null)}
-          onAnswer={(text) => dispatch({ type: 'agent.answered', taskId: open.id, text: `${MENTION} ${text}`, actor: 'you', ts: Date.now() })} />
+          onAnswer={(text) => change(open.id, (t) => answer(t, Date.now(), 'You', text))} />
       )}
       {list
-        ? <TaskList tasks={tasks} selected={selected} onSelect={setSelected} stageOf={(t) => LABEL[t.stage]} now={now} full={!open} beside={false}
+        ? <TaskList tasks={tasks} selected={selected} onSelect={setSelected} now={now}
             note={WEBGL ? undefined : 'This browser cannot draw the 3D floor, so every task is listed here.'} />
         : <>
             <div className="card hint">Drag to orbit · right-drag to pan · scroll to zoom · click a robot · Esc closes</div>
             <div className="floor" aria-hidden="true"><Scene tasks={onFloor} selected={selected} onSelect={setSelected} onMore={showStage} topDown={topDown} /></div>
           </>}
-      {stopping && state.tasks[stopping] && (
-        <Dialog title={`Cancel ${state.tasks[stopping].jiraKey}?`} danger confirm="Cancel the task" onCancel={() => setStopping(null)}
-          onConfirm={() => { dispatch({ type: 'task.killed', taskId: stopping, ts: Date.now() }); setStopping(null) }}>
+      {stopping && (
+        <Dialog title={`Cancel ${stopping}?`} danger confirm="Cancel the task" onCancel={() => setStopping(null)}
+          onConfirm={() => { change(stopping, (t) => cancel(t, Date.now())); setStopping(null) }}>
           The work stops and its sandbox is deleted.
         </Dialog>
       )}

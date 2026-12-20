@@ -44,7 +44,7 @@ def create_linker(sign_in: SignIn, people: PeopleVault, *, secure: bool) -> Fast
     async def explain() -> HTMLResponse:
         return _page(
             "Link your Jira account",
-            "The software factory does only what you may do yourself. To check that, it asks Jira"
+            "Rattle Factory does only what you may do yourself. To check that, it asks Jira"
             " as you. It can read with this sign-in, and can't change anything.",
             button="Continue to Atlassian",
         )

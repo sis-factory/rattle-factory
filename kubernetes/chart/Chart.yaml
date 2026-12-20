@@ -1,4 +1,4 @@
 apiVersion: v2
 name: software-factory
 version: 0.1.0
-description: The software factory. The same chart is used in every environment.
+description: Rattle Factory. The same chart is used in every environment.

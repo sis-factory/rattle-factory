@@ -17,7 +17,7 @@ from temporalio.testing import WorkflowEnvironment
 
 from apps.fake_github import FakeGitHub
 from apps.fake_jira import CLOUD_ID, OWN, FakeJira
-from apps.worker_main import build_worker
+from apps.worker_main import build_worker, connect
 from connectors.atlassian import Atlassian, AtlassianApp, JiraAccess
 from connectors.file_directory import FileDirectory, Person
 from connectors.github import GitHub
@@ -44,15 +44,16 @@ from contracts.states import Event
 from decisions.permissions import decide
 from gateway.app import Dispatcher, create_app
 from gateway.catch_up import keep_up
-from gateway.inbox import MemoryInbox
-from orchestrator.activities import Activities
-from orchestrator.budget import MemorySpending
 from orchestrator.client import TemporalSignals, workflow_id
-from orchestrator.memory import InProcessMemory
-from orchestrator.store import MemoryEventStore
 from orchestrator.workflow import TicketWorkflow
-from security.openbao import MemoryPeople
 from security.signatures import signed_by
+from tests.stand_ins import (
+    MemoryContext,
+    MemoryEventStore,
+    MemoryInbox,
+    MemoryPeople,
+    MemorySpending,
+)
 
 PROJECTS = {"PAY": Project(team="pay", repo="acme/shop")}
 
@@ -138,7 +139,7 @@ class SecondCheck:
 class Factory:
     def __init__(self, env):
         self.env, self.inbox, self.events = env, MemoryInbox(), MemoryEventStore()
-        self.planner, self.memory = SlowPlanner(), InProcessMemory()
+        self.planner, self.memory = SlowPlanner(), MemoryContext()
         self.coder, self.sandbox = Coder(), Sandbox()
         self.second = SecondCheck()
         self.projects = dict(PROJECTS)
@@ -177,9 +178,9 @@ class Factory:
                 self.links = MemoryPeople()
                 for one in self.people:
                     await self.link(one.user.jira_account_id)
-                activities = Activities(
+                parts = connect(
                     tickets=JiraTickets(rest),
-                    access=JiraAccess(Atlassian(rest, APP), self.links),
+                    personal=JiraAccess(Atlassian(rest, APP), self.links),
                     link_url="http://link",
                     directory=FileDirectory(self.people),
                     events=self.events,
@@ -199,7 +200,7 @@ class Factory:
                 )
                 async with (
                     app.router.lifespan_context(app),
-                    build_worker(self.env.client, activities, queue),
+                    build_worker(self.env.client, parts, queue),
                 ):
                     yield self
                 reading.cancel()

@@ -22,28 +22,8 @@ create or replace trigger only_add before update or delete or truncate
 """
 
 
-def _snapshot(change: StateChange) -> Snapshot:
+def snapshot_of(change: StateChange) -> Snapshot:
     return Snapshot(state=change.to_state, resume_stack=change.resume_stack)
-
-
-class MemoryEventStore:
-    def __init__(self) -> None:
-        self.changes: list[StateChange] = []
-
-    async def append(self, change: StateChange) -> None:
-        if all(old.event_id != change.event_id for old in self.changes):
-            self.changes.append(change)
-
-    async def latest(self, key: str) -> Snapshot | None:
-        own = [c for c in await self.history(key) if c.decision.allowed]
-        return _snapshot(own[-1]) if own else None
-
-    async def history(self, key: str) -> list[StateChange]:
-        return [c for c in self.changes if c.item.jira_key == key and not c.item.task]
-
-    async def tasks(self, key: str) -> dict[int, Snapshot]:
-        own = [c for c in self.changes if c.item.jira_key == key and c.decision.allowed]
-        return {c.item.task: _snapshot(c) for c in own if c.item.task}
 
 
 class PostgresEventStore:
@@ -79,7 +59,7 @@ class PostgresEventStore:
                 (key,),
             )
             row = await found.fetchone()
-            return _snapshot(StateChange.model_validate_json(row[0])) if row else None
+            return snapshot_of(StateChange.model_validate_json(row[0])) if row else None
 
     async def history(self, key: str) -> list[StateChange]:
         async with self._pool.connection() as db:
@@ -101,4 +81,4 @@ class PostgresEventStore:
                 (key,),
             )
             found = [StateChange.model_validate_json(row[0]) for row in await rows.fetchall()]
-        return {c.item.task: _snapshot(c) for c in found if c.item.task}
+        return {c.item.task: snapshot_of(c) for c in found if c.item.task}

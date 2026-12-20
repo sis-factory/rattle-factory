@@ -6,7 +6,7 @@ import pytest
 from contracts.models import JiraGrant
 from contracts.ports import SignInFailed
 from security.linking import create_linker
-from security.openbao import MemoryPeople
+from tests.stand_ins import MemoryPeople
 
 
 class SignIn:

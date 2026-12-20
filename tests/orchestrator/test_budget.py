@@ -7,7 +7,8 @@ from psycopg_pool import AsyncConnectionPool
 
 from contracts.models import Level, WorkRules
 from contracts.ports import AgentFailed
-from orchestrator.budget import MemorySpending, PostgresSpending, TicketBudget
+from orchestrator.budget import PostgresSpending, TicketBudget
+from tests.stand_ins import MemorySpending
 
 
 async def check(store):

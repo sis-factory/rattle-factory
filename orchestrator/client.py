@@ -1,7 +1,5 @@
 """Hands a signal to the ticket's workflow, starting the workflow if there is none."""
 
-from datetime import timedelta
-
 from temporalio.client import Client
 
 from contracts.models import Signal
@@ -9,7 +7,6 @@ from orchestrator.order_workflow import OrderWorkflow
 from orchestrator.workflow import TicketWorkflow
 
 TASK_QUEUE = "factory"
-KEEP_CLOSED = timedelta(days=30)
 
 
 def workflow_id(key: str) -> str:

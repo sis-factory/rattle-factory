@@ -17,7 +17,7 @@ const Metal = ({ color = '#1b2036' }: { color?: string }) => (
 )
 
 /** Station name, and a short line on what happens there, as a sprite with a canvas-drawn texture: no DOM overlay and no font download. */
-export function Label({ children, hint, y = 3 }: { children: string; hint?: string; y?: number }) {
+function Label({ children, hint, y = 3 }: { children: string; hint?: string; y?: number }) {
   const { texture, aspect, rows } = useMemo(() => {
     const c = document.createElement('canvas')
     const ctx = c.getContext('2d')!
@@ -159,7 +159,7 @@ const ICONS: Record<string, Draw> = {
 }
 
 /** One of ICONS as a sprite that always faces the camera. */
-export function Icon({ name, size = 1, position = [0, 0, 0], opacity = 1 }:
+function Icon({ name, size = 1, position = [0, 0, 0], opacity = 1 }:
   { name: keyof typeof ICONS; size?: number; position?: [number, number, number]; opacity?: number }) {
   const texture = useMemo(() => {
     const c = document.createElement('canvas')
@@ -219,7 +219,7 @@ export function Pipeline() {
 }
 
 /** Jira inbox: a data tower with rotating trays; ticket cards drop in from above, as tickets labelled ai arrive. */
-export function InboxTower() {
+export function Inbox() {
   const trays = useRef<Group>(null)
   const card = useRef<Group>(null)
   useFrame(({ clock }, dt) => {
@@ -250,8 +250,8 @@ export function InboxTower() {
   )
 }
 
-/** GitHub checkout bay: a gantry with a scanning beam; the repo's files are copied down into the bay, where a branch starts. */
-export function CheckoutGantry() {
+/** Coding: a gantry with a scanning beam; files are copied down into the bay, where a branch starts. */
+export function Coding() {
   const beam = useRef<Mesh>(null)
   const files = useRef<Group>(null)
   useFrame(({ clock }) => {
@@ -262,7 +262,7 @@ export function CheckoutGantry() {
       f.position.y = 2.2 - t * 1.7
     })
   })
-  const [x, , z] = STATIONS.checkout
+  const [x, , z] = STATIONS.coding
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 0.15, 0]} receiveShadow><boxGeometry args={[3.4, 0.3, 4.4]} /><Metal /></mesh>
@@ -282,7 +282,7 @@ export function CheckoutGantry() {
   )
 }
 
-/** A git branch on the checkout floor: the main line, and a new line splitting off it for the task's change. */
+/** A git branch on the floor of the coding bay: the main line, and a new line splitting off it for the task's change. */
 function Branch() {
   const y = 0.36
   return (
@@ -297,14 +297,14 @@ function Branch() {
 }
 
 /** PR outbox: a portal ring that a change (a diff page) comes out of, with two people waiting to review it. */
-export function PortalRing() {
+export function PullRequests() {
   const swirl = useRef<Mesh>(null)
   const diff = useRef<Group>(null)
   useFrame(({ clock }, dt) => {
     if (swirl.current) swirl.current.rotation.z += spin(dt) * 1.2
     if (diff.current) diff.current.position.y = 2.6 + Math.sin(motionTime(clock) * 1.5) * 0.15
   })
-  const [x, , z] = STATIONS.outbox
+  const [x, , z] = STATIONS.review
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 0.2, 0]} receiveShadow><cylinderGeometry args={[2, 2.2, 0.4, 8]} /><Metal /></mesh>
@@ -360,7 +360,7 @@ export function SandboxPad({ slot, occupied }: { slot: number; occupied: boolean
 
 /** Planning: three nodes, one per step (plan, design, approval), each under its symbol;
  * a node and its symbol light up while that check runs. */
-export function ClassifierStation({ active }: { active: boolean[] }) {
+export function Planning({ active }: { active: boolean[] }) {
   const nodes = useRef<Group>(null)
   useFrame(({ clock }) => {
     nodes.current?.children.forEach((c, i) => {
@@ -368,7 +368,7 @@ export function ClassifierStation({ active }: { active: boolean[] }) {
       m.emissiveIntensity = active[i] ? 2.4 + Math.sin(motionTime(clock) * 8) * 0.8 : 0.3
     })
   })
-  const [x, , z] = STATIONS.classify
+  const [x, , z] = STATIONS.planning
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 0.15, 0]} receiveShadow><boxGeometry args={[5.6, 0.3, 3]} /><Metal /></mesh>
@@ -387,7 +387,7 @@ export function ClassifierStation({ active }: { active: boolean[] }) {
   )
 }
 
-const CHECKS = ['clear', 'risk', 'route'] as const  // in the order of events.CLASSIFIERS
+const CHECKS = ['clear', 'risk', 'route'] as const  // plan, design, approval
 
 /** A question on its way from a sandbox back to Jira: arc plus a travelling envelope. */
 export function JiraLink({ slot }: { slot: number }) {
@@ -407,9 +407,8 @@ export function JiraLink({ slot }: { slot: number }) {
   )
 }
 
-/** Context library: shelves of documents, earlier answers and lessons, searched by a magnifying glass; pages orbit it while a task's
- * context pack is being gathered. */
-export function ContextLibrary({ active }: { active: boolean }) {
+/** Rule check: shelves searched by a magnifying glass; pages orbit it while a change is being checked. */
+export function RuleCheck({ active }: { active: boolean }) {
   const pages = useRef<Group>(null)
   const lens = useRef<Group>(null)
   useFrame(({ clock }, dt) => {
@@ -418,7 +417,7 @@ export function ContextLibrary({ active }: { active: boolean }) {
     pages.current.rotation.y += spin(dt) * (active ? 1.6 : 0.25)
     pages.current.children.forEach((c) => { (c as Mesh).visible = active })
   })
-  const [x, , z] = STATIONS.context
+  const [x, , z] = STATIONS.rules
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 0.15, 0]} receiveShadow><boxGeometry args={[2.2, 0.3, 4.4]} /><Metal /></mesh>
@@ -445,14 +444,14 @@ export function ContextLibrary({ active }: { active: boolean }) {
 }
 
 /** The gate before the pull requests: an arch whose laser stands for the two permission checks. */
-export function PublishGate({ active }: { active: boolean }) {
+export function TwoLocks({ active }: { active: boolean }) {
   const laser = useRef<Mesh>(null)
   useFrame(({ clock }) => {
     if (!laser.current) return
     laser.current.visible = active
     laser.current.position.y = 1.3 + Math.sin(motionTime(clock) * 4) * 0.9
   })
-  const [x, , z] = STATIONS.publish
+  const [x, , z] = STATIONS.locks
   return (
     <group position={[x, 0, z]}>
       <mesh position={[0, 0.12, 0]} receiveShadow><boxGeometry args={[1.6, 0.24, 3.6]} /><Metal /></mesh>

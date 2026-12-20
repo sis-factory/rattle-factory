@@ -15,6 +15,7 @@ import httpx
 
 from contracts.models import JiraGrant
 from contracts.ports import NotLinked, PeopleVault, SignInFailed
+from decisions.order import project_of
 
 _SCOPES = "read:jira-work read:jira-user offline_access"
 
@@ -153,7 +154,7 @@ class JiraAccess:
 
     async def can_create(self, beside: str, account_id: str) -> bool:
         """May this person create tickets in the project of the given one?"""
-        project = {"projectKey": beside.rsplit("-", 1)[0]}
+        project = {"projectKey": project_of(beside)}
         return await self._may(
             account_id, project, "BROWSE_PROJECTS", "CREATE_ISSUES", "LINK_ISSUES"
         )

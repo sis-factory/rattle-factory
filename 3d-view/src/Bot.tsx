@@ -3,10 +3,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import type { Group, Mesh } from 'three'
 import type { SyntheticEvent } from 'react'
-import type { Task } from './events'
-import { CALM, STAGE_COLOR, taskPosition } from './layout'
+import { STAGES, type Task } from './factory'
+import { CALM, taskPosition } from './layout'
 
-const DEAD = new Set(['killed', 'failed', 'timed_out'])
 // The label lives in the canvas's event target, so its pointer events would also reach react-three-fiber, which would raycast them at the
 // label's own offsets and treat the click as a miss (closing the panel). Keep them to the label.
 const stop = (e: SyntheticEvent) => e.stopPropagation()
@@ -19,11 +18,11 @@ export default function Bot({ task, index, selected, onSelect, onPress }: {
   const body = useRef<Group>(null)
   const shock = useRef<Mesh>(null)
   const burstAt = useRef<number | null>(null)
-  // Html mounts its label into the canvas's event target. Robots on the floor at the very first render (the replay) would mount it into a
+  // Html mounts its label into the canvas's event target. Robots on the floor at the very first render would mount it into a
   // fallback node, and when the target arrives drei tears that root down mid-render and never draws into the new one: no label. So wait.
   const connected = useThree((s) => s.events.connected)
-  const color = STAGE_COLOR[task.stage]
-  const dead = DEAD.has(task.stage)
+  const color = STAGES[task.stage].color
+  const dead = task.stage === 'cancelled'
   const target = taskPosition(task, index)
 
   useEffect(() => { if (dead) burstAt.current = performance.now() }, [dead])
@@ -38,9 +37,9 @@ export default function Bot({ task, index, selected, onSelect, onPress }: {
     const s = dead ? 0.55 : 1
     g.scale.setScalar(g.scale.x + (s - g.scale.x) * Math.min(1, dt * 5)) // pops in from ~0 on spawn
     if (body.current && !dead && !CALM) {
-      const asking = task.stage === 'asking'
-      body.current.position.y = Math.sin(clock.elapsedTime * (asking ? 6 : 2) + index) * (asking ? 0.12 : 0.06)
-      body.current.rotation.y += dt * (task.stage === 'running' ? 1.4 : 0.4)
+      const stuck = task.stage === 'stuck'
+      body.current.position.y = Math.sin(clock.elapsedTime * (stuck ? 6 : 2) + index) * (stuck ? 0.12 : 0.06)
+      body.current.rotation.y += dt * (task.stage === 'testing' ? 1.4 : 0.4)
     }
     if (shock.current) {
       const t = burstAt.current === null ? 99 : (performance.now() - burstAt.current) / 900
@@ -84,7 +83,7 @@ export default function Bot({ task, index, selected, onSelect, onPress }: {
         <Html position={[0, 1.15, 0]} center zIndexRange={[4, 0]}>
           <button type="button" className={`tag${selected ? ' sel' : ''}`} style={{ borderColor: color }} tabIndex={-1}
             onPointerDown={stop} onPointerUp={stop} onClick={(e) => { stop(e); onSelect() }}>
-            {task.stage === 'asking' && <b className="q">?</b>}{task.jiraKey}
+            {task.stage === 'stuck' && <b className="q">?</b>}{task.id}
           </button>
         </Html>
       )}

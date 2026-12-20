@@ -1,5 +1,5 @@
 [project]
-name = "software-factory"
+name = "rattle-factory"
 version = "0.1.0"
 description = "Jira-driven, Entra-governed software factory"
 requires-python = ">=3.13"

@@ -2,9 +2,9 @@ import { useEffect, useRef, type PointerEvent } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Html, OrbitControls, Sparkles } from '@react-three/drei'
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing'
-import { CLASSIFIERS, SLOT_COUNT, type Stage, type Task } from './events'
+import { PLAN_STEPS, SLOTS, type Stage, type Task } from './factory'
 import Bot from './Bot'
-import { CheckoutGantry, ClassifierStation, ContextLibrary, InboxTower, JiraLink, Pipeline, PortalRing, PublishGate, SandboxPad, SandboxZone } from './Stations'
+import { Coding, Planning, RuleCheck, Inbox, JiraLink, Pipeline, PullRequests, TwoLocks, SandboxPad, SandboxZone } from './Stations'
 import { CALM, taskPosition } from './layout'
 
 const PER_STATION = 4 // robots drawn at one spot (one row, so their labels stay readable); the rest are counted on a "+N more" tag
@@ -54,7 +54,7 @@ export default function Scene({ tasks, selected, onSelect, onMore, topDown }: {
   const spots: Record<string, Task[]> = {}
   for (const t of [...tasks].sort((a, b) => a.startedAt - b.startedAt)) (spots[taskPosition(t, 0).join()] ??= []).push(t)
   const shown = Object.values(spots).map((group) => {
-    const first = (t: Task) => (t.id === selected || t.stage === 'asking' ? 0 : 1)
+    const first = (t: Task) => (t.id === selected || t.stage === 'stuck' ? 0 : 1)
     const ordered = group.length > PER_STATION ? [...group].sort((a, b) => first(a) - first(b)) : group
     return { visible: ordered.slice(0, PER_STATION), hidden: ordered.slice(PER_STATION) }
   })
@@ -75,15 +75,15 @@ export default function Scene({ tasks, selected, onSelect, onMore, topDown }: {
       <gridHelper args={[120, 120, '#232a4d', '#161a33']} position={[0, 0.01, 0]} />
 
       <Pipeline />
-      <InboxTower />
-      <ClassifierStation active={CLASSIFIERS.map((_, i) => tasks.some((t) => t.stage === 'classifying' && Object.keys(t.classifications).length === i))} />
-      <CheckoutGantry />
-      <ContextLibrary active={tasks.some((t) => t.stage === 'context')} />
-      <PublishGate active={tasks.some((t) => t.stage === 'publishing')} />
-      <PortalRing />
-      {tasks.filter((t) => t.stage === 'asking' && t.slot !== null).map((t) => <JiraLink key={t.id} slot={t.slot as number} />)}
+      <Inbox />
+      <Planning active={Array.from({ length: PLAN_STEPS }, (_, i) => tasks.some((t) => t.stage === 'planning' && t.planned === i))} />
+      <Coding />
+      <RuleCheck active={tasks.some((t) => t.stage === 'rules')} />
+      <TwoLocks active={tasks.some((t) => t.stage === 'locks')} />
+      <PullRequests />
+      {tasks.filter((t) => t.stage === 'stuck' && t.slot !== null).map((t) => <JiraLink key={t.id} slot={t.slot as number} />)}
       <SandboxZone />
-      {Array.from({ length: SLOT_COUNT }, (_, i) => <SandboxPad key={i} slot={i} occupied={occupied.has(i)} />)}
+      {Array.from({ length: SLOTS }, (_, i) => <SandboxPad key={i} slot={i} occupied={occupied.has(i)} />)}
       {shown.flatMap(({ visible }) => visible.map((t, i) => <Bot key={t.id} task={t} index={i} selected={selected === t.id} onSelect={() => onSelect(t.id)}
         onPress={() => (onRobot.current = true)} />))}
       {shown.filter(({ hidden }) => hidden.length > 0).map(({ visible, hidden }) => (

@@ -48,8 +48,11 @@ with workflow.unsafe.imports_passed_through():
     from decisions.commands import replies_for
     from decisions.moves import next_state, select_tasks
     from decisions.reopening import questions_for, reopen_at
-    from orchestrator.activities import (
-        Activities,
+    from orchestrator.access import Access
+    from orchestrator.activities import Activities
+    from orchestrator.carry import Carry, Check, TaskRun
+    from orchestrator.coding import Coding
+    from orchestrator.messages import (
         Branch,
         Checked,
         Labels,
@@ -65,7 +68,6 @@ with workflow.unsafe.imports_passed_through():
         Tested,
         Written,
     )
-    from orchestrator.carry import Carry, Check, TaskRun
 
 WAIT_LIMIT = timedelta(days=30)
 QUESTION_ROUNDS = 3  # after this the agent must propose, and state what it assumed
@@ -91,9 +93,9 @@ _WITH_TASKS = {
     Event.REDESIGN: Event.CANCEL,
 }  # fmt: skip
 _TASK_WORK: dict[State, Any] = {
-    TaskState.CODING: Activities.write_code,
-    TaskState.CHECKING: Activities.test_code,
-    TaskState.CI_RUNNING: Activities.open_pull,
+    TaskState.CODING: Coding.write_code,
+    TaskState.CHECKING: Coding.test_code,
+    TaskState.CI_RUNNING: Coding.open_pull,
 }
 _FACTORY = "software-factory"
 
@@ -435,7 +437,7 @@ class TicketWorkflow:
             if not (signal.event or signal.command or signal.problem):
                 return None
         order = self._order_from(signal)
-        checked: Checked = await self._do(Activities.check, order)
+        checked: Checked = await self._do(Access.check, order)
         if not checked.decision.allowed:
             return await self._refuse(signal, checked)
         if signal.problem or signal.event is None:
@@ -564,9 +566,9 @@ class TicketWorkflow:
         )
 
     async def _from_another_ticket(self, signal: Signal) -> None:
-        after = next_state(self._now, signal.event) if signal.event else None
         if signal.event is None:
             return
+        after = next_state(self._now, signal.event)
         if signal.event in {Event.MERGED, Event.PR_CLOSED}:
             return await self._pull_ended(signal)
         if signal.command:

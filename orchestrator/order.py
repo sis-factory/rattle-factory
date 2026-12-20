@@ -8,7 +8,7 @@ from uuid import uuid4
 from contracts.models import ItemRef, Linked, Project, PullRequest, Signal, Source
 from contracts.ports import CodeHost, EventStore, SignalSender, TicketSource
 from contracts.states import EpicState, Event, ItemKind, State, StoryState, TaskState
-from decisions.order import base_of, branch_of, may_merge, task_of, ticket_of
+from decisions.order import base_of, branch_of, may_merge, project_of, task_of, ticket_of
 
 _CANCELLED: frozenset[State] = frozenset({EpicState.CANCELLED, StoryState.CANCELLED})
 
@@ -26,7 +26,7 @@ class OrderKeeper:
     signals: SignalSender
 
     def _repo(self, key: str) -> str | None:
-        project = self.projects.get(key.rsplit("-", 1)[0])
+        project = self.projects.get(project_of(key))
         return project.repo if project else None
 
     async def cancelled(self, key: str) -> bool:
@@ -51,7 +51,7 @@ class OrderKeeper:
 
     async def open_branch(self, kind: ItemKind, key: str) -> tuple[str, str]:
         """Creates the ticket's branch, and those above it that don't exist yet."""
-        repo = self.projects[key.rsplit("-", 1)[0]].repo
+        repo = self.projects[project_of(key)].repo
         base = await self.code.main_branch(repo)
         chain = [(ItemKind.EPIC, p) for p in reversed(await self._parents(key))]
         name = base
@@ -100,7 +100,7 @@ class OrderKeeper:
         now = (await self.events.tasks(key)).get(number)
         if now is None or now.state not in _IN_REVIEW:
             return
-        team = self.projects[key.rsplit("-", 1)[0]].team
+        team = self.projects[project_of(key)].team
         await self.signals.send(
             Signal(
                 delivery_id=f"pull:{pull.number}:{'merged' if pull.merged else 'closed'}",

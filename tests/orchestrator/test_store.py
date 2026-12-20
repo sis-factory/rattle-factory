@@ -6,7 +6,8 @@ from psycopg_pool import AsyncConnectionPool
 
 from contracts.models import StateChange
 from contracts.states import StoryState, TaskState
-from orchestrator.store import MemoryEventStore, PostgresEventStore
+from orchestrator.store import PostgresEventStore
+from tests.stand_ins import MemoryEventStore
 
 
 def change(key, before, after, trigger, allowed=True, stack=(), task=None):

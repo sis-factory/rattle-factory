@@ -42,3 +42,21 @@ jobs:
             kubectl get events -A --field-selector type=Warning --no-headers 2>&1 | tail -8; } | cut -c1-330 > "$RUNNER_TEMP/told" || true
           text="$(cat "$RUNNER_TEMP/told")"
           text="${text//'%'/'%25'}"; text="${text//$'\r'/}"; echo "::error::${text//$'\n'/'%0A'}"
+      - name: Try one sandbox by itself
+        if: failure()
+        run: |
+          export KUBECONFIG=.cluster/local.kubeconfig
+          node=factory-local-control-plane
+          { podman info --format 'rootless={{.Host.Security.Rootless}} cgroups={{.Host.CgroupVersion}} {{.Host.CgroupManager}} {{.Host.OCIRuntime.Name}}'
+            podman exec "$node" sh -c 'printf "[runsc_config]\n  network = \"none\"\n  debug = \"true\"\n  debug-log = \"/tmp/runsc/%%ID%%/\"\n" > /etc/containerd/runsc.toml'
+            image="$(podman exec "$node" crictl images -o json | python3 -c 'import json,sys; print(next(t for i in json.load(sys.stdin)["images"] for t in i["repoTags"] if "sandbox" in t))')"
+            kubectl run alone --image="$image" --image-pull-policy=IfNotPresent --restart=Never \
+              --overrides='{"spec":{"runtimeClassName":"gvisor"}}' --command -- echo works
+            kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/alone --timeout=45s || true
+            kubectl get events --field-selector involvedObject.name=alone --no-headers
+            podman exec "$node" sh -c 'ps aux | grep -i "runsc\|gofer" | grep -v grep | cut -c1-200 | head -8'
+            podman exec "$node" journalctl -u containerd --no-pager -n 400 | grep -iE "runsc|gvisor|error" | tail -8
+            podman exec "$node" sh -c 'cd /tmp/runsc 2>/dev/null && ls -R | head -20 && grep -rhE "^[WEF]|FATAL|rror" . | tail -15'
+          } 2>&1 | cut -c1-420 > "$RUNNER_TEMP/alone" || true
+          text="$(cat "$RUNNER_TEMP/alone")"
+          text="${text//'%'/'%25'}"; text="${text//$'\r'/}"; echo "::error::${text//$'\n'/'%0A'}"

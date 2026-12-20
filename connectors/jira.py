@@ -7,6 +7,7 @@ import httpx
 
 from contracts.models import ItemRef, Linked
 from contracts.states import ItemKind
+from decisions.order import project_of
 
 _MARK = "software-factory"
 _PARENTS = {"epic", "feature"}
@@ -81,7 +82,7 @@ class JiraTickets:
         if found["issues"]:
             return str(found["issues"][0]["key"])
         fields = {
-            "project": {"key": parent.jira_key.rsplit("-", 1)[0]},
+            "project": {"key": project_of(parent.jira_key)},
             "issuetype": {"name": "Feature" if feature else "Story"},
             "parent": {"key": parent.jira_key},
             "summary": title,
@@ -96,7 +97,7 @@ class JiraTickets:
 
     async def has_features(self, key: str) -> bool:
         """Whether this ticket's project has a Feature level between Epic and Story."""
-        project = await self._call("GET", f"project/{key.rsplit('-', 1)[0]}")
+        project = await self._call("GET", f"project/{project_of(key)}")
         level = {t["name"].lower(): t.get("hierarchyLevel", 0) for t in project["issueTypes"]}
         if not {"epic", "feature", "story"} <= level.keys():
             return False

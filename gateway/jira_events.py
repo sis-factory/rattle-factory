@@ -8,6 +8,7 @@ from uuid import NAMESPACE_URL, uuid5
 from contracts.models import ItemRef, ParseProblem, Project, Signal, Source, Verb
 from contracts.states import Event, ItemKind
 from decisions.commands import event_for, parse
+from decisions.order import project_of
 
 ASK_LABEL = "ai"
 TAKEN_LABEL = "ai-routed"
@@ -42,7 +43,7 @@ def translate(
     kind = payload.get("webhookEvent")
     issue = payload.get("issue") or {}
     key = str(issue.get("key", ""))
-    project = projects.get(key.rsplit("-", 1)[0])
+    project = projects.get(project_of(key))
     if project is None:
         raise Ignored("the project is not onboarded")
     fields = issue.get("fields") or {}

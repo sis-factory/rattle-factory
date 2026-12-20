@@ -264,11 +264,6 @@ up() {
   kind export kubeconfig --name "$name" >/dev/null 2>&1
   wait_for_kubernetes
   protect_node
-  if [ -n "$reload" ] && ! podman exec "$node" test -d /src/apps; then
-    echo "Hot reload is off: this cluster was made before it existed. To turn it on, recreate the"
-    echo "cluster: ./cluster down local --delete   and then   ./cluster up local"
-    reload=""
-  fi
   local image
   for image in "${images[@]}"; do
     podman image exists "$image" || podman pull -q "$image"

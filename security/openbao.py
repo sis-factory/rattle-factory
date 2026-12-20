@@ -74,23 +74,3 @@ class OpenBaoPeople:
     async def forget(self, account_id: str) -> None:
         answer = await self._bao.call("DELETE", f"metadata/{self._name(account_id)}")
         answer.raise_for_status()
-
-
-class MemoryPeople:
-    """For tests."""
-
-    def __init__(self) -> None:
-        self.held: dict[str, tuple[JiraGrant, int]] = {}
-
-    async def load(self, account_id: str) -> tuple[JiraGrant, int] | None:
-        return self.held.get(account_id)
-
-    async def save(self, grant: JiraGrant, replaces: int | None = None) -> bool:
-        version = self.held[grant.account_id][1] if grant.account_id in self.held else 0
-        if replaces is not None and replaces != version:
-            return False
-        self.held[grant.account_id] = (grant, version + 1)
-        return True
-
-    async def forget(self, account_id: str) -> None:
-        self.held.pop(account_id, None)

@@ -59,28 +59,6 @@ class TicketBudget:
         )
 
 
-class MemorySpending:
-    """For tests."""
-
-    def __init__(self) -> None:
-        self.rows: dict[UUID, tuple[str, Level, Decimal]] = {}
-
-    async def spent(self, key: str) -> Spent:
-        mine = [(level, usd) for k, level, usd in self.rows.values() if k == key]
-        return Spent(usd=sum((u for _, u in mine), Decimal()), levels=frozenset(x for x, _ in mine))
-
-    async def hold(self, one: UUID, key: str, level: Level, usd: Decimal, rules: WorkRules) -> bool:
-        before = await self.spent(key)
-        if before.usd + usd > limit_for(rules, before.levels | {level}):
-            return False
-        self.rows[one] = (key, level, usd)
-        return True
-
-    async def settle(self, one: UUID, usd: Decimal) -> None:
-        key, level, _ = self.rows[one]
-        self.rows[one] = (key, level, usd)
-
-
 class PostgresSpending:
     _SUM = (
         "select coalesce(sum(usd), 0), coalesce(array_agg(distinct level), '{}')"

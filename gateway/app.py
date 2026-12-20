@@ -98,7 +98,7 @@ def create_app(
         with contextlib.suppress(asyncio.CancelledError):
             await running
 
-    app = FastAPI(title="Software factory gateway", lifespan=lifespan, docs_url=None)
+    app = FastAPI(title="Rattle Factory gateway", lifespan=lifespan, docs_url=None)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
