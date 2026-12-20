@@ -46,7 +46,7 @@ async def test_a_run_is_locked_down_and_cleaned_up():
     assert ran.ok and ran.output == "the output"
     assert json.loads(cluster.made["configmaps"]["data"]["files.json"]) == {"a.py": "x"}
     spec = cluster.made["pods"]["spec"]
-    assert spec["automountServiceAccountToken"] is False and spec["activeDeadlineSeconds"] == 60
+    assert spec["automountServiceAccountToken"] is False and spec["activeDeadlineSeconds"] > 60
     assert spec["containers"][0]["securityContext"]["readOnlyRootFilesystem"]
     assert "env" in spec["containers"][0] and len(spec["containers"][0]["env"]) == 1
     assert cluster.deleted == ["pods", "configmaps"]
@@ -63,6 +63,15 @@ async def test_bad_endings(state, said):
     cluster = Cluster(state)
     ran = await sandbox(cluster).run({}, ["pytest"], 60)
     assert not ran.ok and said in ran.output and cluster.deleted
+
+
+async def test_only_the_time_after_the_start_counts():
+    waiting, running = {"phase": "Pending"}, {"phase": "Running"}
+    ran = await sandbox(Cluster(waiting, waiting, waiting, ended(0))).run({}, ["pytest"], 0)
+    assert ran.ok
+    cluster = Cluster(running)
+    ran = await sandbox(cluster).run({}, ["pytest"], 0)
+    assert not ran.ok and "took over 0 seconds" in ran.output and "pods" in cluster.deleted
 
 
 async def test_a_run_that_takes_too_long():

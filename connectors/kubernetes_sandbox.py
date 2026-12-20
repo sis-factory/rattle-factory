@@ -86,19 +86,24 @@ class KubernetesSandbox:
                     await self._delete(one["metadata"]["name"])
 
     async def _result(self, name: str, seconds: int) -> Ran:
+        # The time for starting isn't counted, as a busy computer may need long for it.
         started, since = False, asyncio.get_running_loop().time()
+        too_long = Ran(ok=False, output=f"It was stopped because it took over {seconds} seconds.")
         while True:
             status = (await self._call("GET", f"/pods/{name}")).json()["status"]
             phase = status.get("phase")
             if phase in {"Succeeded", "Failed"}:
                 break
-            started = started or phase == "Running"
-            waited = asyncio.get_running_loop().time() - since
-            if waited > (_START_WITHIN + seconds + 30 if started else _START_WITHIN):
-                raise RuntimeError(f"the sandbox {name} didn't {'end' if started else 'start'}")
+            now = asyncio.get_running_loop().time()
+            if phase == "Running" and not started:
+                started, since = True, now
+            if now - since > (seconds if started else _START_WITHIN):
+                if started:
+                    return too_long  # and run deletes it
+                raise RuntimeError(f"the sandbox {name} didn't start")
             await asyncio.sleep(0.3)
         if status.get("reason") == "DeadlineExceeded" and started:
-            return Ran(ok=False, output=f"It was stopped because it took over {seconds} seconds.")
+            return too_long
         ends = [c.get("state", {}).get("terminated") for c in status.get("containerStatuses", [])]
         if not ends or not ends[0]:
             raise RuntimeError(f"the sandbox {name} ended early: {status.get('reason')}")
@@ -119,7 +124,8 @@ class KubernetesSandbox:
         runtime = {"runtimeClassName": self._runtime} if self._runtime else {}
         return runtime | {
             "restartPolicy": "Never",
-            "activeDeadlineSeconds": seconds,
+            # Only in case the worker dies. Normally _result ends it.
+            "activeDeadlineSeconds": _START_WITHIN + seconds + 30,
             "terminationGracePeriodSeconds": 0,
             "automountServiceAccountToken": False,
             "enableServiceLinks": False,
